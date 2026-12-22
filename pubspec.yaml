@@ -1,0 +1,29 @@
+name: code_contracts
+description: Static verification for Dart and Flutter. Check design by contract rules, awaited call order and BLoC event transformers from doc comments with a CLI or build_runner.
+version: 0.1.0
+repository: https://github.com/glynskyi/code_contracts
+issue_tracker: https://github.com/glynskyi/code_contracts/issues
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  analyzer: '>=13.3.0 <15.0.0'
+  build: '>=4.0.11 <6.0.0'
+  path: ^1.9.0
+
+dev_dependencies:
+  bloc: ^9.2.0
+  bloc_concurrency: ^0.3.0
+  lints: ^6.0.0
+  test: ^1.29.0
+
+executables:
+  code_contracts:
+
+topics:
+  - static-analysis
+  - design-by-contract
+  - verification
+  - build-runner
+  - bloc

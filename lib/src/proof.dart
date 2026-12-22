@@ -1,0 +1,281 @@
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
+
+import 'clause.dart';
+import 'linear.dart';
+
+part 'expressions.dart';
+
+final _min = Linear.number(-(BigInt.one << 63));
+final _max = Linear.number((BigInt.one << 63) - BigInt.one);
+
+typedef _Value = (_Path, Object);
+typedef _EnumValue = ({String type, String name});
+
+// A path contains symbolic int values and concrete bool/enum values.
+// A split only keeps paths with a witness. Losing precision fails the check.
+final class _Path(final Map<String, Object> env, final List<Linear> facts) {
+  _Path bind(String name, Object value) => _Path({...env, name: value}, facts);
+
+  _Path? assuming(Linear constraint) {
+    final next = [...facts, constraint];
+    return solve(next) == null ? null : _Path(env, next);
+  }
+
+  String describe(Iterable<String> inputs, [Object? result]) {
+    final model = solve(facts)!;
+    String display(Object value) => switch (value) {
+      Linear() => value.evaluate(model).toString(),
+      _EnumValue(:final type, :final name) => '$type.$name',
+      _ => value.toString(),
+    };
+    return [
+      for (final name in inputs) '$name=${display(env[name]!)}',
+      if (result != null) 'result=${display(result)}',
+    ].join(', ');
+  }
+}
+
+final class Proof(final AnnotatedNode node, final String name) {
+  final _inputs = <String>[];
+  final _ensures = <Clause, Expression>{};
+  final _members = <String>[];
+  int _budget = 30000;
+
+  void check(
+    FormalParameterList? parameters,
+    FunctionBody body,
+    List<Clause> clauses,
+  ) {
+    if (body.isAsynchronous || body.isGenerator) {
+      unsupported(
+        body.offset,
+        '$name: value contracts require a synchronous function.',
+      );
+    }
+    final paths = _inputsFor(parameters);
+    var active = paths;
+    for (final clause in clauses) {
+      final expression = _parse(clause);
+      if (clause.kind == 'ensures') {
+        _ensures[clause] = expression;
+      } else {
+        active = [
+          for (final path in active)
+            for (final (next, value) in _eval(expression, path, clause))
+              if (_bool(value, clause.offset)) next,
+        ];
+        if (active.isEmpty) {
+          throw Problem(
+            clause.offset,
+            'impossible_requires',
+            '$name: no input satisfies all preconditions.',
+          );
+        }
+      }
+    }
+    if (_ensures.isEmpty) {
+      throw Problem(
+        clauses.first.offset,
+        'invalid_contract',
+        '$name: pair requires with at least one ensures clause.',
+      );
+    }
+    switch (body) {
+      case ExpressionFunctionBody(:final expression):
+        for (final path in active) {
+          _checkReturn(path, expression);
+        }
+      case BlockFunctionBody(:final block):
+        for (final path in active) {
+          if (_run(block, path).isNotEmpty) {
+            throw Problem(
+              block.rightBracket.offset,
+              'missing_return',
+              '$name: a reachable path has no return value.',
+            );
+          }
+        }
+      default:
+        unsupported(body.offset, '$name: provide a function body.');
+    }
+  }
+
+  List<_Path> _inputsFor(FormalParameterList? parameters) {
+    final base = <String, Object>{};
+    final facts = <Linear>[];
+    final flags = <String>[];
+    for (final param in parameters?.parameters ?? <FormalParameter>[]) {
+      final key = param.name?.lexeme;
+      if (key == null ||
+          key == 'result' ||
+          key == '_' ||
+          param.functionTypedSuffix != null) {
+        unsupported(
+          param.offset,
+          '$name: use named int or bool inputs. "result" is reserved.',
+        );
+      }
+      _inputs.add(key);
+      switch (param.type?.toSource()) {
+        case 'int':
+          final x = Linear.variable(key);
+          base[key] = x;
+          facts.addAll([_min - x, x - _max]);
+        case 'bool':
+          flags.add(key);
+        default:
+          unsupported(
+            param.offset,
+            '$name: give $key an explicit int or bool type.',
+          );
+      }
+    }
+    if (flags.length > 8 || _inputs.length > 32) {
+      throw const Inconclusive('Split the function into smaller contracts.');
+    }
+    var paths = [_Path(base, facts)];
+    for (final flag in flags) {
+      paths = [
+        for (final path in paths) ...[
+          path.bind(flag, false),
+          path.bind(flag, true),
+        ],
+      ];
+    }
+
+    // Same-file enum getters expose the entire finite domain, including
+    // values added after the contract was written.
+    if (node case MethodDeclaration(isGetter: true, isStatic: false)) {
+      final owner = node.parent?.parent;
+      final type = switch (owner) {
+        EnumDeclaration() => owner.namePart.typeName.lexeme,
+        ExtensionDeclaration() => owner.onClause?.extendedType.toSource(),
+        _ => null,
+      };
+      for (final e
+          in (node.root as CompilationUnit).declarations
+              .whereType<EnumDeclaration>()) {
+        if (type != e.namePart.typeName.lexeme) continue;
+        _members.addAll(e.body.constants.map((c) => c.name.lexeme));
+        if (_members.isEmpty) unsupported(e.offset, 'Empty enum.');
+        _inputs.add('this');
+        return [
+          for (final (index, member) in _members.indexed)
+            paths.single
+                .bind('this', (type: type!, name: member))
+                .bind('index', Linear.number(BigInt.from(index))),
+        ];
+      }
+    }
+    return paths;
+  }
+
+  Expression _parse(Clause clause) {
+    const prefix = 'Object f() => ';
+    final parsed = parseString(
+      content: '$prefix${clause.text};',
+      throwIfDiagnostics: false,
+    );
+    if (parsed.unit.declarations case [
+      FunctionDeclaration(
+        functionExpression: FunctionExpression(
+          body: ExpressionFunctionBody(:final expression),
+        ),
+      ),
+    ]) {
+      if (parsed.errors.isEmpty &&
+          expression.offset == prefix.length &&
+          expression.end == prefix.length + clause.text.length) {
+        return expression;
+      }
+    }
+    throw Problem(
+      clause.offset,
+      'invalid_contract',
+      '$name: expected one Dart expression after ${clause.kind}.',
+    );
+  }
+
+  // Return only paths that can reach the next statement.
+  List<_Path> _run(Statement statement, _Path path) {
+    switch (statement) {
+      case Block(:final statements):
+        var paths = [path];
+        for (final child in statements) {
+          paths = [for (final current in paths) ..._run(child, current)];
+        }
+        return [for (final p in paths) _Path(path.env, p.facts)];
+      case IfStatement(caseClause: null):
+        final paths = <_Path>[];
+        for (final (next, value) in _eval(statement.expression, path, null)) {
+          final branch = _bool(value, statement.offset)
+              ? statement.thenStatement
+              : statement.elseStatement;
+          paths.addAll(branch == null ? [next] : _run(branch, next));
+        }
+        return paths;
+      case VariableDeclarationStatement(:final variables)
+          when (variables.isFinal || variables.isConst) &&
+              !variables.isLate &&
+              [null, 'int', 'bool'].contains(variables.type?.toSource()):
+        var paths = [path];
+        for (final variable in variables.variables) {
+          final key = variable.name.lexeme;
+          final initializer = variable.initializer;
+          if (initializer == null ||
+              paths.any((p) => p.env.containsKey(key)) ||
+              key == '_' ||
+              key == 'result') {
+            unsupported(
+              variable.offset,
+              'Use a fresh, initialized local name.',
+            );
+          }
+          paths = [
+            for (final p in paths)
+              for (final (next, value) in _eval(initializer, p, null))
+                next.bind(key, value),
+          ];
+        }
+        return paths;
+      case ReturnStatement(expression: final expression?):
+        _checkReturn(path, expression);
+        return [];
+      default:
+        unsupported(
+          statement.offset,
+          '$name: use final locals, if/else and return.',
+        );
+    }
+  }
+
+  void _checkReturn(_Path path, Expression expression) {
+    for (final (next, result) in _eval(expression, path, null)) {
+      if (result is! Linear && result is! bool) {
+        unsupported(expression.offset, '$name: return an int or bool.');
+      }
+      final visible = _Path({
+        for (final key in {..._inputs, if (_members.isNotEmpty) 'index'})
+          if (next.env.containsKey(key)) key: next.env[key]!,
+        'result': result,
+      }, next.facts);
+      for (final entry in _ensures.entries) {
+        for (final (witness, value) in _eval(entry.value, visible, entry.key)) {
+          if (!_bool(value, entry.key.offset)) {
+            throw Problem(
+              entry.key.offset,
+              'ensures_failed',
+              '$name: ${entry.key.text} fails for ${witness.describe(_inputs, result)}.',
+            );
+          }
+        }
+      }
+    }
+  }
+
+  bool _bool(Object value, int offset) {
+    if (value is bool) return value;
+    unsupported(offset, '$name: expected a boolean condition.');
+  }
+}
