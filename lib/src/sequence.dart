@@ -46,12 +46,16 @@ final class Sequence(final String name, final Clause clause) {
     }
     switch (body) {
       case BlockFunctionBody(:final block):
-        _exit(_run(block, {0}), block.rightBracket.offset);
+        checkBlock(block);
       case ExpressionFunctionBody(:final expression):
         _exit(_advance(expression, {0}), expression.offset);
       default:
         unsupported(body.offset, '$name: provide a function body.');
     }
+  }
+
+  void checkBlock(Block block) {
+    _exit(_run(block, {0}), block.rightBracket.offset);
     if (!_hasExit) {
       throw Problem(
         clause.offset,

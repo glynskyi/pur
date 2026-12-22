@@ -4,6 +4,7 @@ import 'package:analyzer/dart/ast/token.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 
 import 'clause.dart';
+import 'errors.dart';
 import 'linear.dart';
 import 'proof.dart';
 import 'report.dart';
@@ -141,9 +142,13 @@ final class _Checker(
       switch (clause.kind) {
         case 'requires' || 'ensures':
           values.add(clause);
-        case 'sequence':
+        case 'sequence' || 'on':
           try {
-            Sequence(name, clause).check(body);
+            if (clause.kind == 'sequence') {
+              Sequence(name, clause).check(body);
+            } else {
+              ErrorPolicy(name, clause).check(body);
+            }
           } on Problem catch (error) {
             report(error);
           }
