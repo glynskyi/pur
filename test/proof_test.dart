@@ -123,7 +123,7 @@ extension Fee on Delivery {
         checkContracts("const s = '/// @contract ensures false';").clauses,
         0,
       );
-      failure('/// @contract ensures false\nclass A {}', 'unattached');
+      failure('/// @contract ensures false\nclass A {}', 'invalid_contract');
       failure('int f() => 0;\n/// @contract ensures true', 'unattached');
       failure('// @contract ensures false\nint f() => 0;', 'unattached');
       expect(

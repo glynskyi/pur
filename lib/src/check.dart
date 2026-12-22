@@ -7,6 +7,8 @@ import 'clause.dart';
 import 'linear.dart';
 import 'proof.dart';
 import 'report.dart';
+import 'sequence.dart';
+import 'transformer.dart';
 
 /// Checks the `/// @contract` directives in [source] without executing it.
 ///
@@ -86,6 +88,30 @@ final class _Checker(
   final void Function(Problem) report,
 ) extends RecursiveAstVisitor<void> {
   @override
+  void visitClassDeclaration(ClassDeclaration node) {
+    for (final token in node.documentationComment?.tokens ?? <Token>[]) {
+      final clause = pending.remove(token.offset);
+      if (clause == null) continue;
+      if (clause.kind != 'transformer') {
+        report(
+          Problem(
+            clause.offset,
+            'invalid_contract',
+            'Only transformer clauses belong on classes.',
+          ),
+        );
+        continue;
+      }
+      try {
+        checkTransformer(node, clause);
+      } on Problem catch (error) {
+        report(error);
+      }
+    }
+    super.visitClassDeclaration(node);
+  }
+
+  @override
   void visitFunctionDeclaration(FunctionDeclaration node) {
     if (node.parent is CompilationUnit) {
       _check(
@@ -115,6 +141,12 @@ final class _Checker(
       switch (clause.kind) {
         case 'requires' || 'ensures':
           values.add(clause);
+        case 'sequence':
+          try {
+            Sequence(name, clause).check(body);
+          } on Problem catch (error) {
+            report(error);
+          }
         default:
           report(
             Problem(
