@@ -76,4 +76,18 @@ State display(Outcome outcome) => switch(outcome) {
       );
     },
   );
+  test('dot shorthand factories can carry a failure into a view', () {
+    const rule = 'case Paid() => .receipt(id, amount: cents)';
+    expect(
+      check('$arm => .receipt(id, amount: cents)', clause: rule).issues,
+      isEmpty,
+    );
+    expect(
+      check(
+        '$arm => .pending(id, amount: cents)',
+        clause: rule,
+      ).issues.single.code,
+      'mapping_failed',
+    );
+  });
 }

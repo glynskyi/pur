@@ -77,9 +77,10 @@ process. See [the SMT model](solvers.md) for the other backends.
 
 ## Workflow rules
 
-These checks compare names and control flow in the syntax tree. They assume
-other calls return normally. They cannot verify arguments, data flow,
+These checks compare names, selected arguments and control flow in the
+syntax tree. They assume other calls return normally. They cannot verify
 hidden side effects, runtime dispatch or behavior inside another function.
+They run in Dart even when an external arithmetic solver is enabled.
 
 **`@awaits api.save, cache.put`** checks every matching invocation, including
 conditional calls, catches and cleanup. Each name must appear at least once.
@@ -98,8 +99,67 @@ return, throw and expression bodies. Use direct invocations such as
 `await api.save()`. Monitored calls in callbacks, arguments, null-aware
 calls, cascades or conditions are unsupported. Getters, tear-offs, aliases
 and calls through a different receiver spelling cannot stand in for a
-named step. Loops, generators, try statements and switches are outside this
-check. An unlisted call can start concurrent work.
+named step. An unlisted call can start concurrent work. Loops, switches
+and nested try statements are outside this check. There are two explicit
+scopes for try blocks and generators below.
+
+### Following a value through a sequence
+
+```dart
+/// @sequence item = await api.lookup(id: event.id)
+/// -> await cache.set(present: item != null)
+/// -> emit(Ready(item, timestamp: _))
+```
+
+- Each `/// ->` immediately after a sequence continues the same rule.
+  The lock records the joined text, including arguments.
+- `item =` binds the result of that call to its eager `final` local on each
+  path. The label is local to this rule and must occur later as a value.
+  Pur resolves references to that declaration through enclosing blocks and
+  simple immutable aliases. A new variable with the same spelling fails.
+  Keep the number of distinct positions and bindings at a join within 256.
+- An unbound identifier such as `event` is checked by spelling. Reassignment,
+  parameter shadowing, changing getters and mutations of the object are
+  outside the model. A label in a method name or named argument key never
+  binds a value.
+- A bare step such as `emit` ignores its arguments. Parentheses require
+  the exact positional count, positional order and set of named keys.
+  Named argument order is irrelevant. `_` accepts any one expression.
+  Patterns can include property reads, simple literals, `==`, `!=` and
+  nested calls, including a shorthand factory such as `emit(.ready(data))`.
+  Their structure must match, even if a different expression
+  computes the same value. Type arguments and `const` on actual calls do
+  not establish a type guarantee.
+- `@sequence try ...` starts at the body of the final top-level `try` with
+  catches and no `finally`. Simple setup and a guard such as `if (busy)
+  return;` may precede it. Setup, paths that skip the block and catch
+  handlers are outside this rule. Use `@emits catch`, `@awaits` or a typed
+  `@on` policy where appropriate.
+- For an `async*` method include a `yield label` step for each emission.
+  Every yield must use the bound value. The model assumes full consumption
+  and normal completion. It excludes `yield*`, `sync*`, cancellation, stream
+  errors and a combination with `@sequence try`. A direct await only shows
+  that the returned future was awaited. A repository can still start
+  detached work internally.
+
+### Mapping a switch arm
+
+`@ensures case Failure() => RetryView(reason)` is a structural check. Use a
+synchronous function returning a single switch expression. The rule selects
+one explicit, unguarded `Failure(...)` arm by name. Bind fields under their
+own names, such as `Failure(:final reason)`. Each ordinary value identifier
+in the output pattern must be bound by the arm. The same argument matching
+rules apply, including `_`. Every branch of a conditional result must match
+the requested call. A missing arm, `null` alternative or substituted field
+fails. Other variants need their own clauses.
+
+This checks the shape of the selected arm. It cannot establish that the arm
+is reachable, that cases are disjoint, or that a factory preserves its
+arguments. Use the analyzer to check exhaustiveness and types. Use tests to
+check the constructed value and any upstream filtering. A case clause
+cannot substitute for a numeric postcondition in a verified helper.
+
+### Error and event policies
 
 **`@on Type from call -> action`** requires an async method with one outer
 `try` and no `finally`. The try block must satisfy the sequence `await call`.

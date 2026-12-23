@@ -14,7 +14,7 @@ void checkMapping(String name, Clause clause, FunctionBody body) {
     );
   }
   final type = rule[1]!;
-  final expected = _callPattern(rule[2]!, clause.offset);
+  final expected = _callPattern(rule[2]!, clause.offset, mapping: true);
   final expression = switch (body) {
     ExpressionFunctionBody(:final expression) => expression,
     BlockFunctionBody(

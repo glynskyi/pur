@@ -1,3 +1,15 @@
+## 0.4.0
+
+- Bind call results in `@sequence`, match nested and named arguments, and
+  continue long rules with `/// ->`. Existing bare call names still work.
+- Check the normal path of a final try block with `@sequence try`. Track
+  explicit `yield` steps in cache-first `async*` streams.
+- Check switch arm mappings with `@ensures case Failure() => RetryView(reason)`.
+  Report missing cases, dropped values and substituted fields. Match
+  shorthand factories such as `.ready(value)` in arms and call arguments.
+- Add tested repository, stream and BLoC examples. These structural checks
+  work without an external solver.
+
 ## 0.3.0
 
 - Choose `--solver=builtin` (default), `z3`, `cvc5` or `auto`. Reuse an external process for a scan through the new `smtlib` package. The default CLI and synchronous API still run without installed solvers.

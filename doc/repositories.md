@@ -51,6 +51,33 @@ only runs on some paths, add `/// @awaits cache.put` when the repository
 must wait for each write it starts. If the UI owns recovery, use
 `@emits` on the BLoC to review both the loading and recovery states.
 
+Protect the other side of a sealed result too. A switch may cover every
+variant and still turn an offline error into an empty list.
+
+```dart
+/// @ensures case Success() => Products(value)
+/// @ensures case Failure() => RetryView(reason)
+CatalogView present(Result<List<String>> result) => switch (result) {
+  Success(:final value) => Products(value),
+  Failure(:final reason) => RetryView(reason),
+};
+```
+
+The [complete example](../example/errors.dart) covers both boundaries.
+Change the failure arm to `Products([])` and expect `mapping_failed`. If an
+empty catalog is a valid business outcome, keep a separate test that
+distinguishes a successful empty response from a timeout.
+
+## What completion promises
+
+When the next screen reads local storage, specify the data and the order.
+For example, `@sequence saved = await api.save -> await cache.put(saved)`
+detects accidentally caching the request. Check the cache implementation
+too. A completed wrapper future can hide a storage call that is still in
+flight. Test with a delayed fake and assert what the caller can observe
+before and after the write completes. For intentional background work,
+document how failures are handled and which readers can see stale data.
+
 ## When an outer layer owns recovery
 
 ```dart

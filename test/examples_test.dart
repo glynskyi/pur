@@ -20,7 +20,7 @@ void main() {
       expect(report.issues, isEmpty);
       count += report.clauses;
     }
-    expect(count, 39);
+    expect(count, 43);
   });
 
   test('the introductory mistake produces the documented inputs', () {
@@ -78,6 +78,32 @@ void main() {
     expect(io.history.last, 'evict');
     await notes.optimisticSave('new', io.history.add);
     expect(io.history.sublist(io.history.length - 2), ['new', 'save']);
+  });
+
+  test(
+    'a cache-first stream waits for the write before the next event',
+    () async {
+      final started = Completer<void>();
+      final commit = Completer<void>();
+      final feed = Feed((_) async => 'old', (_) async => 'new', (key, value) {
+        expect((key, value), ('article', 'new'));
+        started.complete();
+        return commit.future;
+      });
+      final seen = <String>[];
+      final done = feed.watch('article').forEach(seen.add);
+      await started.future;
+      expect(seen, ['old']);
+      commit.complete();
+      await done;
+      expect(seen, ['old', 'new']);
+    },
+  );
+
+  test('the result mapper preserves the products and retry message', () {
+    final items = ['Desk'];
+    expect((present(Success(items)) as Products).items, same(items));
+    expect((present(Failure('Offline')) as RetryView).message, 'Offline');
   });
 
   test(

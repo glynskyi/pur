@@ -10,10 +10,13 @@ example/composition.dart :: purchase @requires credit >= 0 && price >= 0
 example/errors.dart :: Catalog.asResult @on TimeoutException from api.fetch -> return Failure
 example/errors.dart :: Catalog.propagate @on TimeoutException from api.fetch -> rethrow
 example/errors.dart :: Catalog.translate @on TimeoutException from api.fetch -> throw CatalogUnavailable
+example/errors.dart :: present @ensures case Failure() => RetryView(reason)
+example/errors.dart :: present @ensures case Success() => Products(value)
 example/events.dart :: BalanceBloc @transformer Refresh droppable
 example/events.dart :: BalanceBloc._refresh @awaits read
 example/events.dart :: BalanceBloc._refresh @emits Loading -> Loaded
 example/events.dart :: BalanceBloc._refresh @emits catch Loading -> Failed
+example/events.dart :: BalanceBloc._refresh @sequence try amount = await read() -> emit(Loaded(amount))
 example/events.dart :: CartBloc @transformer AddItem sequential
 example/events.dart :: CartBloc._add @awaits persist
 example/events.dart :: SearchBloc @transformer Search restartable
@@ -35,6 +38,7 @@ example/rules.dart :: stockAfterReservation @ensures requested <= available || r
 example/rules.dart :: stockAfterReservation @ensures requested > available || result + requested == available
 example/rules.dart :: stockAfterReservation @ensures result >= 0 && result <= available
 example/rules.dart :: stockAfterReservation @requires available >= 0 && requested >= 0
-example/workflows.dart :: Notes.optimisticSave @sequence showDraft -> await api.save
+example/workflows.dart :: Feed.watch @sequence cached = await read(key) -> yield cached -> fresh = await fetch(key) -> await write(key, fresh) -> yield fresh
+example/workflows.dart :: Notes.optimisticSave @sequence showDraft(draft) -> await api.save(draft)
 example/workflows.dart :: Notes.remove @sequence await cache.evict
-example/workflows.dart :: Notes.save @sequence await api.save -> await cache.put -> notify
+example/workflows.dart :: Notes.save @sequence canonical = await api.save(draft) -> await cache.put(canonical) -> notify()

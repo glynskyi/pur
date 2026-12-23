@@ -1,4 +1,3 @@
-import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 
 import 'clause.dart';
@@ -258,24 +257,8 @@ final class Proof {
   }
 
   Expression _parse(Clause clause) {
-    const prefix = 'Object f() => ';
-    final parsed = parseString(
-      content: '$prefix${clause.text};',
-      throwIfDiagnostics: false,
-    );
-    if (parsed.unit.declarations case [
-      FunctionDeclaration(
-        functionExpression: FunctionExpression(
-          body: ExpressionFunctionBody(:final expression),
-        ),
-      ),
-    ]) {
-      if (parsed.errors.isEmpty &&
-          expression.offset == prefix.length &&
-          expression.end == prefix.length + clause.text.length) {
-        return expression;
-      }
-    }
+    final expression = parseContractExpression(clause.text);
+    if (expression != null) return expression;
     throw Problem(
       clause.offset,
       'invalid_contract',

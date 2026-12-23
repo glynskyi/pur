@@ -1,3 +1,5 @@
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/token.dart';
 
 final class const Clause(
@@ -28,4 +30,27 @@ Clause? readClause(Token token) {
   if (kind != 'contract') return Clause(token.offset, kind, tail);
   final legacy = _old.firstMatch(tail);
   return Clause(token.offset, legacy?[1] ?? '', legacy?[2] ?? '');
+}
+
+/// Parse exactly one expression with no trailing statements or comments.
+Expression? parseContractExpression(String source) {
+  const prefix = 'Object f() => ';
+  final parsed = parseString(
+    content: '$prefix$source;',
+    throwIfDiagnostics: false,
+  );
+  if (parsed.unit.declarations case [
+    FunctionDeclaration(
+      functionExpression: FunctionExpression(
+        body: ExpressionFunctionBody(:final expression),
+      ),
+    ),
+  ]) {
+    if (parsed.errors.isEmpty &&
+        expression.offset == prefix.length &&
+        expression.end == prefix.length + source.length) {
+      return expression;
+    }
+  }
+  return null;
 }

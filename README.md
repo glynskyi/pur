@@ -1,6 +1,6 @@
 # pur
 
-Catch a negative invoice, a missing `await` or a changed BLoC transformer before
+Catch a stale cache write, a negative invoice or a BLoC showing the wrong data before
 shipping. Write a rule next to a Dart declaration and check it from the CLI or
 `build_runner`. Your app needs no imports, generated Dart files or runtime checks.
 
@@ -62,6 +62,8 @@ Put one directive per documentation line, above any annotations such as
 | Two enum members share a wire code | `@unique` | Distinct integers across the entire enum |
 | A higher setting lowers the output | `@increasing` | Strictly increasing integer getter in declaration order |
 | A write completes too late | `@sequence await api.save -> await cache.put -> notify` | Order, count and explicit awaits on normal paths |
+| The cache receives a draft | `@sequence saved = await api.save -> await cache.put(saved)` | The write uses the response from this call |
+| An error disappears in a mapper | `@ensures case Failure() => RetryView(reason)` | The switch arm forwards the failure reason |
 | A branch drops an await | `@awaits api.save, cache.put` | Every matching direct call site, including cleanup |
 | A timeout becomes an empty success | `@on TimeoutException from api.fetch -> return Failure` | Protected await and explicit exits of the typed handler |
 | Edits start running concurrently | `@transformer Edit sequential` | One direct `on<Edit>` registration with the named transformer |
@@ -143,8 +145,13 @@ the asynchronous Dart API.
 
 ### Repositories and use cases
 
+The server normalizes a note before returning it. Both `cache.put(draft)`
+and `cache.put(saved)` compile, and both can run in the correct order. The
+offline view needs the server version.
+
 ```dart
-/// @sequence await api.save -> await cache.put -> notify
+/// @sequence canonical = await api.save(draft)
+/// -> await cache.put(canonical) -> notify()
 Future<void> save(String draft, void Function() notify) async {
   final saved = await api.save(draft);
   await cache.put(saved);
@@ -152,10 +159,34 @@ Future<void> save(String draft, void Function() notify) async {
 }
 ```
 
-Moving the notification above the write, removing `await` or returning early
-breaks the sequence. Other calls may occur between the listed steps. The
-check follows both branches of an `if` and ignores paths terminated by an
-explicit throw. It cannot establish what a callee does with its arguments.
+Try changing `cache.put(saved)` to `cache.put(draft)` in
+[workflows.dart](example/workflows.dart). Pur reports `argument_mismatch`
+at the write. `canonical` is a name in the comment. Pur binds it to the
+actual `final` declaration, so renaming `saved` in Dart is safe.
+
+Omit parentheses to check just the call name. Use `f()` for no arguments,
+`f(key, _)` to ignore one value or `f(id: event.id)` to check a named argument.
+Pur compares ordinary identifiers by spelling. It follows bound labels
+through simple final aliases. It cannot detect mutation inside the object.
+
+For a cache-first stream, make both events explicit.
+
+```dart
+/// @sequence cached = await read(key) -> yield cached
+/// -> fresh = await fetch(key) -> await write(key, fresh) -> yield fresh
+Stream<String> watch(String key) async* {
+  final previous = await read(key);
+  yield previous;
+  final next = await fetch(key);
+  await write(key, next);
+  yield next;
+}
+```
+
+The sequence checks every normal path through a fully consumed stream.
+Returning early, yielding the cached value twice or dropping the write's
+`await` fails the check. Test cancellation, write failures and the actual
+storage implementation separately.
 
 When a step is optional, use `/// @awaits cache.put`. Each named call must
 appear at least once and be awaited directly wherever it occurs. Skipping the
@@ -183,7 +214,20 @@ Use `-> throw CatalogUnavailable` to translate or `-> rethrow` to preserve the
 exception. The checker also catches `return api.fetch()` in place of
 `return await api.fetch()`. A future that fails later could otherwise bypass
 the handler. Other exceptions and failures inside a handler may still escape.
-See [three implementations](example/errors.dart) and the
+For a sealed result, check the handoff to the UI too.
+
+```dart
+/// @ensures case Success() => Products(value)
+/// @ensures case Failure() => RetryView(reason)
+CatalogView present(Result<List<String>> result) => switch (result) {
+  Success(:final value) => Products(value),
+  Failure(:final reason) => RetryView(reason),
+};
+```
+
+Dart checks exhaustiveness. Pur also catches a failure mapped to an empty
+catalog or a branch that discards the reason. This form of `@ensures` checks
+the syntax of one explicit arm. See [the full example](example/errors.dart) and the
 [repository guide](doc/repositories.md).
 
 ### BLoC
@@ -203,6 +247,7 @@ Protect a handler's success and recovery paths separately. Here is the
 
 ```dart
 /// @awaits read
+/// @sequence try amount = await read() -> emit(Loaded(amount))
 /// @emits Loading -> Loaded
 /// @emits catch Loading -> Failed
 Future<void> _refresh(Refresh event, Emitter<Balance> emit) async {
@@ -216,9 +261,11 @@ Future<void> _refresh(Refresh event, Emitter<Balance> emit) async {
 }
 ```
 
-For an early exit with no emission, write `@emits none | Loaded`. Pur checks
-the set of explicit emission sequences. Tests still need to cover payloads,
-exceptions that escape the handler, cancellation and actual stream events.
+`@sequence try` checks normal exits from the final `try` body. It catches
+`Loaded(0)` even when the state names are right. The loading step before
+`try` and the error path have separate coverage through `@emits`. For an
+early exit with no emission, write `@emits none | Loaded`. Test exceptions
+that escape the handler, cancellation and actual stream events.
 
 ## Run in CI
 
@@ -247,7 +294,7 @@ writes only cache reports. For a quick check of one file, use the CLI.
 A filtered build can leave other generators' invalidated outputs missing.
 Running `flutter build` by itself does not invoke this checker.
 
-## 18 examples
+## 20 examples
 
 | Examples | Cases |
 | --- | --- |
@@ -255,8 +302,8 @@ Running `flutter build` by itself does not invoke this checker.
 | [Business rules](example/rules.dart) | Stock reservation, page limits, team access, retry backoff, delivery estimates |
 | [Composition](example/composition.dart) | Credit checks across calls, alert severity escalation |
 | [SMT solver](example/solver.dart) | Verify a line total and find an overcharged order |
-| [Workflows](example/workflows.dart) | Cache update, local deletion, optimistic save |
-| [Repository errors](example/errors.dart) | Failure value, domain exception, rethrow |
+| [Workflows](example/workflows.dart) | Cache update, local deletion, optimistic save, cache-first stream |
+| [Repository errors](example/errors.dart) | Failure value, domain exception, rethrow, mapping a result to a view |
 | [BLoC](example/events.dart) | Ordered cart writes, latest search wins, balance refresh and recovery |
 
 From a checkout run `dart pub get`, `dart run pur --require-contracts example`

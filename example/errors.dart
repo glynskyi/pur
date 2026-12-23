@@ -51,3 +51,14 @@ String label(Result<List<String>> result) => switch (result) {
   Success(:final value) => '${value.length} products',
   Failure(:final reason) => reason,
 };
+
+sealed class CatalogView();
+final class Products(final List<String> items) extends CatalogView;
+final class RetryView(final String message) extends CatalogView;
+
+/// @ensures case Success() => Products(value)
+/// @ensures case Failure() => RetryView(reason)
+CatalogView present(Result<List<String>> result) => switch (result) {
+  Success(:final value) => Products(value),
+  Failure(:final reason) => RetryView(reason),
+};

@@ -60,39 +60,12 @@ List<_Step> _parseSteps(String text, int offset) {
   return steps;
 }
 
-MethodInvocation _callPattern(String source, int offset) {
-  const prefix = 'void f() { ';
-  final parsed = parseString(
-    content: '$prefix$source; }',
-    throwIfDiagnostics: false,
-  );
-  if ((parsed.errors.isEmpty, parsed.unit.declarations) case (
-    true,
-    [
-      FunctionDeclaration(
-        functionExpression: FunctionExpression(
-          body: BlockFunctionBody(
-            block: Block(
-              statements: [
-                ExpressionStatement(expression: final MethodInvocation call),
-              ],
-            ),
-          ),
-        ),
-      ),
-    ],
-  )) {
-    final target = invocationName(call);
-    if (call.offset == prefix.length &&
-        call.end == prefix.length + source.length &&
-        target != null &&
-        _identifier.hasMatch(target) &&
-        call.typeArguments == null &&
-        call.argumentList.arguments.every(
-          (a) => _validPattern(a.argumentExpression),
-        )) {
-      return call;
-    }
+Expression _callPattern(String source, int offset, {bool mapping = false}) {
+  final call = parseContractExpression(source);
+  if (call != null &&
+      (call is MethodInvocation || (mapping && _arguments(call) != null)) &&
+      _validPattern(call)) {
+    return call;
   }
   throw Problem(
     offset,
@@ -151,7 +124,7 @@ bool _validPattern(Expression expression) {
   final name = invocationName(e);
   if (name == null ||
       args == null ||
-      !_identifier.hasMatch(name) ||
+      !_identifier.hasMatch(name.startsWith('.') ? name.substring(1) : name) ||
       (e is MethodInvocation && e.typeArguments != null)) {
     return false;
   }

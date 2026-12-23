@@ -90,6 +90,32 @@ int floorAtZero(int x) => x < 0 ? 0 : x;
     }
     stdout.writeln('Incremental build passed, failed and recovered.');
 
+    const flow = '''/// @sequence saved = await submit(input)
+/// -> await store(saved)
+Future<void> save(String input, Future<String> Function(String) submit,
+    Future<void> Function(String) store) async {
+  final response = await submit(input);
+  await store(response);
+}
+''';
+    source.writeAsStringSync(flow);
+    await run([...cli, '--write-lock']);
+    await run(build);
+    source.writeAsStringSync(
+      flow.replaceFirst('store(response)', 'store(input)'),
+    );
+    await run([...cli, '--check-lock'], failure: 'argument_mismatch');
+    await run(build, failure: 'argument_mismatch');
+    source.writeAsStringSync(flow.replaceFirst('store(saved)', 'store(_)'));
+    await run([...cli, '--check-lock'], failure: 'invalid_contract');
+    source.writeAsStringSync(
+      flow.replaceFirst('store(saved)', 'store((saved))'),
+    );
+    await run([...cli, '--check-lock'], failure: 'contract_removed');
+    source.writeAsStringSync(flow);
+    await run(build);
+    stdout.writeln('The CLI and builder rejected a stale write.');
+
     if (Platform.environment['SMTLIB_REQUIRE_SOLVERS'] == '1') {
       const product = '''/// @requires a >= 0 && a <= 100 && b >= 0 && b <= 100
 /// @ensures result == a * b

@@ -11,7 +11,8 @@ abstract interface class NotesCache {
 final class Notes(final NotesApi api, final NotesCache cache) {
   /// Cache the server's canonical text before notifying observers.
   ///
-  /// @sequence await api.save -> await cache.put -> notify
+  /// @sequence canonical = await api.save(draft)
+  /// -> await cache.put(canonical) -> notify()
   Future<void> save(String draft, void Function() notify) async {
     final saved = await api.save(draft);
     await cache.put(saved);
@@ -28,12 +29,29 @@ final class Notes(final NotesApi api, final NotesCache cache) {
 
   /// Notify the UI before waiting for the remote save.
   ///
-  /// @sequence showDraft -> await api.save
+  /// @sequence showDraft(draft) -> await api.save(draft)
   Future<String> optimisticSave(
     String draft,
     void Function(String) showDraft,
   ) async {
     showDraft(draft);
     return await api.save(draft);
+  }
+}
+
+/// Subscribers see a cached version immediately and a durable update later.
+final class Feed(
+  final Future<String> Function(String) read,
+  final Future<String> Function(String) fetch,
+  final Future<void> Function(String, String) write,
+) {
+  /// @sequence cached = await read(key) -> yield cached
+  /// -> fresh = await fetch(key) -> await write(key, fresh) -> yield fresh
+  Stream<String> watch(String key) async* {
+    final previous = await read(key);
+    yield previous;
+    final next = await fetch(key);
+    await write(key, next);
+    yield next;
   }
 }

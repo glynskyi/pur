@@ -169,4 +169,16 @@ void main() {
       );
     }
   });
+  test('a state built by a shorthand factory carries the bound value', () {
+    const contract = 'v = await api.fetch() -> emit(.ready(v))';
+    const body = 'final item = await api.fetch(); emit(.ready(item));';
+    expect(check(contract, body).issues, isEmpty);
+    expect(
+      check(
+        contract,
+        body.replaceFirst('ready(item)', 'ready(old)'),
+      ).issues.single.code,
+      'argument_mismatch',
+    );
+  });
 }

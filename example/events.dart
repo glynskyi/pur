@@ -52,6 +52,7 @@ final class BalanceBloc(final Future<int> Function() read)
   }
 
   /// @awaits read
+  /// @sequence try amount = await read() -> emit(Loaded(amount))
   /// @emits Loading -> Loaded
   /// @emits catch Loading -> Failed
   Future<void> _refresh(Refresh event, Emitter<Balance> emit) async {
