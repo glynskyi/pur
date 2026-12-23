@@ -41,12 +41,20 @@ final class Sequence(
     _inTry ? clause.text.substring(4).trimLeft() : clause.text,
     clause.offset,
   );
-  late final watched = steps.map((s) => s.target).toSet();
+  late final watched = {
+    for (final s in steps)
+      if (s.yielded == null) s.target,
+  };
   bool _hasExit = false;
 
   void check(FunctionBody body) {
-    if (body.isGenerator) {
-      unsupported(body.offset, 'Generators can stop at a yield.');
+    final yields = steps.any((s) => s.yielded != null);
+    if (body.isGenerator != yields ||
+        (body.isGenerator && (!body.isAsynchronous || _inTry))) {
+      unsupported(
+        body.offset,
+        'Use explicit yield steps with an async* body, outside try.',
+      );
     }
     if (_inTry) {
       if (body is! BlockFunctionBody ||
@@ -153,6 +161,35 @@ final class Sequence(
           );
         }
         return {};
+      case YieldStatement(:final expression):
+        if (stmt.star != null) {
+          unsupported(stmt.offset, 'Cannot follow yield*.');
+        }
+        _rejectNested(expression);
+        final value = _unwrap(expression);
+        final result = <_Cursor>{};
+        for (final cursor in positions) {
+          final n = cursor.next;
+          final step = n < steps.length ? steps[n] : null;
+          final label = step?.yielded;
+          if (label == null) {
+            throw Problem(
+              stmt.offset,
+              'sequence_failed',
+              '$name: expected "${step?.source ?? 'no more steps'}", found yield.',
+            );
+          }
+          if (value is! SimpleIdentifier ||
+              !_refersTo(value, cursor.bindings[label]!)) {
+            throw Problem(
+              expression.offset,
+              'argument_mismatch',
+              '$name: expected yield of the value bound to "$label".',
+            );
+          }
+          result.add((next: n + 1, bindings: cursor.bindings));
+        }
+        return result;
       case ExpressionStatement(:final expression):
         if (expression is ThrowExpression || expression is RethrowExpression) {
           _rejectNested(expression);

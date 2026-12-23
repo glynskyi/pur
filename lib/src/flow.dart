@@ -14,8 +14,9 @@ final class _Step(
   final String target,
   final bool awaited,
   final String? capture,
-  final Expression? pattern,
-);
+  final Expression? pattern, {
+  final String? yielded,
+});
 
 List<_Step> _parseSteps(String text, int offset) {
   Never invalid(String msg) => throw Problem(offset, 'invalid_contract', msg);
@@ -23,6 +24,15 @@ List<_Step> _parseSteps(String text, int offset) {
   final unused = <String>{};
   final steps = <_Step>[];
   for (final source in text.split('->').map((s) => s.trim())) {
+    if (source.startsWith('yield ')) {
+      final value = source.substring(6).trim();
+      if (!captures.contains(value)) {
+        invalid('Use yield with a label bound by an earlier call.');
+      }
+      unused.remove(value);
+      steps.add(_Step(source, '', false, null, null, yielded: value));
+      continue;
+    }
     var rest = source;
     final binding = _capture.firstMatch(rest);
     final label = binding?[1];
@@ -74,9 +84,7 @@ List<_Step> _parseSteps(String text, int offset) {
     );
   }
   if (unused.isNotEmpty) {
-    invalid(
-      'Use "${unused.first}" as an argument in a later step or remove the binding.',
-    );
+    invalid('Use "${unused.first}" in a later step or remove the binding.');
   }
   return steps;
 }
