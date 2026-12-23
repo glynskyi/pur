@@ -125,4 +125,48 @@ void main() {
       expect(check(malformed, 'f();').issues.single.code, 'invalid_contract');
     });
   }
+  group('terminal try', () {
+    const steps = 'try items = await repo.list(id) -> emit(Ready(items))';
+    const load = 'final result = await repo.list(id); emit(Ready(result));';
+    test('checks success after a guard or loading state, leaving the catch to @emits', () {
+      const body =
+          'if (id == 0) return; emit(Loading()); try { $load } catch (e) { emit(Failed(e)); }';
+      expect(check(steps, body).issues, isEmpty);
+      expect(
+        check(
+          steps,
+          body.replaceFirst('Ready(result)', 'Ready(old)'),
+        ).issues.single.code,
+        'argument_mismatch',
+      );
+      expect(
+        check(
+          steps,
+          body.replaceFirst(load, 'if (id < 0) return; $load'),
+        ).issues.single.code,
+        'sequence_failed',
+      );
+      expect(
+        check(
+          steps,
+          'try { throw old; } catch (e) { $load }',
+        ).issues.single.code,
+        'sequence_failed',
+      );
+    });
+    for (final body in [
+      load,
+      'try { $load } finally { audit(); }',
+      'try { $load } catch (_) {} finally { audit(); }',
+      'try { $load } catch (_) {} audit();',
+      'return; try { $load } catch (_) {}',
+      'try { $load } catch (_) {} try { $load } catch (_) {}',
+      'try { try { $load } catch (_) {} } catch (_) {}',
+    ]) {
+      test(
+        'rejects $body',
+        () => expect(check(steps, body).issues.single.code, 'unsupported'),
+      );
+    }
+  });
 }

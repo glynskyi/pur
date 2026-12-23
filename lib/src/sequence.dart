@@ -36,16 +36,54 @@ final class Sequence(
   final Clause clause, {
   final bool allowResultWrapper = false,
 }) {
-  late final steps = _parseSteps(clause.text, clause.offset);
+  late final _inTry = clause.text.startsWith('try ');
+  late final steps = _parseSteps(
+    _inTry ? clause.text.substring(4).trimLeft() : clause.text,
+    clause.offset,
+  );
   late final watched = steps.map((s) => s.target).toSet();
   bool _hasExit = false;
 
   void check(FunctionBody body) {
-    if (steps.length > 128) {
-      unsupported(clause.offset, 'Use at most 128 sequence steps.');
-    }
     if (body.isGenerator) {
       unsupported(body.offset, 'Generators can stop at a yield.');
+    }
+    if (_inTry) {
+      if (body is! BlockFunctionBody ||
+          body.block.statements.lastOrNull is! TryStatement) {
+        unsupported(body.offset, 'Use @sequence try with a final try/catch.');
+      }
+      final statements = body.block.statements;
+      final attempt = statements.last as TryStatement;
+      if (attempt.finallyBlock != null || attempt.catchClauses.isEmpty) {
+        unsupported(
+          attempt.offset,
+          'Use a terminal try/catch without finally.',
+        );
+      }
+      // The contract is scoped to the try body. Allow setup and guard
+      // returns but reject ambiguous targets or an unconditional early exit.
+      for (final prefix in statements.take(statements.length - 1)) {
+        switch (prefix) {
+          case ExpressionStatement(:final expression)
+              when expression is! ThrowExpression &&
+                  expression is! RethrowExpression:
+          case VariableDeclarationStatement():
+          case IfStatement(
+            thenStatement: ReturnStatement(),
+            elseStatement: null,
+          ):
+          case EmptyStatement():
+            break;
+          default:
+            unsupported(
+              prefix.offset,
+              'Use only setup or a guard return before the final try.',
+            );
+        }
+      }
+      checkBlock(attempt.body);
+      return;
     }
     switch (body) {
       case BlockFunctionBody(:final block):
