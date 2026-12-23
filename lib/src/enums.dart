@@ -3,6 +3,7 @@ part of 'proof.dart';
 bool _hasType(Object value, String type) => switch (value) {
   Integer() => type == 'int',
   bool() => type == 'bool',
+  _Instant() => type == value.type,
   _EnumValue() => type == value.type,
   _ => false,
 };

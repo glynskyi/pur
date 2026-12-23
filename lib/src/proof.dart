@@ -6,6 +6,7 @@ import 'integer.dart';
 import 'linear.dart';
 
 part 'expressions.dart';
+part 'instants.dart';
 part 'enums.dart';
 part 'calls.dart';
 
@@ -38,6 +39,7 @@ final class _Path(
     final model = decisions.decide(facts)!;
     String display(Object value) => switch (value) {
       Integer() => value.evaluate(model).toString(),
+      _Instant() => value.describe(model),
       _EnumValue(:final type, :final name) => '$type.$name',
       _ => value.toString(),
     };
@@ -196,7 +198,11 @@ final class Proof {
       for (final field in formalParameters.parameters) {
         if (field.isFinal &&
             field.functionTypedSuffix == null &&
-            const {'int', 'bool'}.contains(field.type?.toSource()) &&
+            const {
+              'int',
+              'bool',
+              'DateTime',
+            }.contains(field.type?.toSource()) &&
             field.name != null) {
           inputs.add(field);
           _fields.add(field.name!.lexeme);
@@ -212,7 +218,7 @@ final class Proof {
           param.functionTypedSuffix != null) {
         unsupported(
           param.offset,
-          '$name: use named int or bool inputs. "result" is reserved.',
+          '$name: use named inputs. "result" is reserved.',
         );
       }
       _inputs.add(key);
@@ -223,12 +229,14 @@ final class Proof {
           facts.addAll([_min - x, x - _max]);
         case 'bool':
           choices[key] = [false, true];
+        case 'DateTime':
+          base[key] = _Instant.input(key, facts);
         default:
           final values = _enums.values[param.type?.toSource()];
           if (values == null) {
             unsupported(
               param.offset,
-              '$name: give $key an explicit int, bool or same-file enum type.',
+              '$name: give $key an explicit int, bool, DateTime or same-file enum type.',
             );
           }
           choices[key] = values;
@@ -291,7 +299,12 @@ final class Proof {
       case VariableDeclarationStatement(:final variables)
           when (variables.isFinal || variables.isConst) &&
               !variables.isLate &&
-              [null, 'int', 'bool'].contains(variables.type?.toSource()):
+              [
+                null,
+                'int',
+                'bool',
+                'DateTime',
+              ].contains(variables.type?.toSource()):
         var paths = [path];
         for (final variable in variables.variables) {
           final key = variable.name.lexeme;

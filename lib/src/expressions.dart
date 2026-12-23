@@ -71,6 +71,10 @@ extension on Proof {
           );
         }
         return;
+      case MethodInvocation()
+          when e.target != null && _timeMethods.contains(e.methodName.name):
+        yield* _timeCall(e, path, spec);
+        return;
       case MethodInvocation() when spec == null:
         yield* _call(e, path);
         return;
@@ -112,30 +116,24 @@ extension on Proof {
                     );
                   }
                   yield (last, _arithmetic(left * right, last, e, spec));
-                case '<=':
-                  yield* _split(last, difference);
-                case '>=':
-                  yield* _split(last, -difference);
-                case '<':
-                  yield* _split(last, difference + Integer.one);
-                case '>':
-                  yield* _split(last, -difference + Integer.one);
-                case '==' || '!=':
-                  for (final (p, le) in _split(last, difference)) {
-                    if (!le) {
-                      yield (p, op == '!=');
-                    } else {
-                      for (final (q, ge) in _split(p, -difference)) {
-                        yield (q, ge == (op == '=='));
-                      }
-                    }
-                  }
                 default:
-                  unsupported(
-                    offset,
-                    '$name: use integer arithmetic (+, -, *) and comparisons.',
-                  );
+                  yield* _compare(last, difference, op, offset);
               }
+            } else if (left is _Instant && right is _Instant) {
+              if (spec == null ||
+                  !const {'<', '<=', '>', '>='}.contains(op) ||
+                  left.type != right.type) {
+                unsupported(
+                  offset,
+                  '$name: use chronological comparisons on matching time types.',
+                );
+              }
+              yield* _compare(last, left.ticks - right.ticks, op, offset);
+            } else if (left is _Ordering &&
+                right is Integer &&
+                right.isConstant &&
+                right.constant == BigInt.zero) {
+              yield* _compare(last, left.delta, op, offset);
             } else if (left is bool &&
                 right is bool &&
                 (op == '&&' || op == '||')) {
@@ -155,6 +153,36 @@ extension on Proof {
       offset,
       '$name: cannot verify "${e.toSource()}". Extract a pure int/bool rule.',
     );
+  }
+
+  Iterable<(_Path, bool)> _compare(
+    _Path path,
+    Integer difference,
+    String op,
+    int offset,
+  ) sync* {
+    switch (op) {
+      case '<=':
+        yield* _split(path, difference);
+      case '>=':
+        yield* _split(path, -difference);
+      case '<':
+        yield* _split(path, difference + Integer.one);
+      case '>':
+        yield* _split(path, -difference + Integer.one);
+      case '==' || '!=':
+        for (final (p, le) in _split(path, difference)) {
+          if (!le) {
+            yield (p, op == '!=');
+          } else {
+            for (final (q, ge) in _split(p, -difference)) {
+              yield (q, ge == (op == '=='));
+            }
+          }
+        }
+      default:
+        unsupported(offset, '$name: expected a comparison.');
+    }
   }
 
   Iterable<(_Path, bool)> _split(_Path path, Integer leZero) sync* {
