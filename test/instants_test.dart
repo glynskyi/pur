@@ -8,6 +8,24 @@ bool within(DateTime time, DateTime start, DateTime end) =>
 ''';
 
 void main() {
+  test('Jiffy comparisons require the library and default precision', () {
+    const source = """
+import 'package:jiffy/jiffy.dart';
+/// @ensures result == (a < time && time < b)
+bool inside(Jiffy time, Jiffy a, Jiffy b) => time.isBetween(a,b);
+""";
+    expect(checkContracts(source).issues, isEmpty);
+    final strict = source.replaceFirst('a < time', 'a <= time');
+    expect(checkContracts(strict).issues.single.code, 'ensures_failed');
+    for (final changed in [
+      source.replaceFirst('jiffy/jiffy.dart', 'other/jiffy.dart'),
+      source.replaceFirst('a,b)', 'a,b,unit: .day)'),
+      source.replaceFirst('a,b)', 'b)'),
+      '$source\nclass Jiffy();',
+    ]) {
+      expect(checkContracts(changed).issues.single.code, 'unsupported');
+    }
+  });
   test('compares instants on every path including reversed bounds', () {
     for (final body in [
       '!time.isBefore(start) && time.isBefore(end)',

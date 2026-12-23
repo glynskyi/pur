@@ -37,6 +37,15 @@ void main() {
     failure: 'ensures_failed',
   );
 
+  final intervals = read('intervals.dart');
+  check('intervals.dart', 'Parcel scans by shift', intervals);
+  check(
+    'intervals.dart',
+    'Lose a scan exactly at the start of a shift',
+    intervals.replaceFirst('!s.at.isBefore(start)', 's.at.isAfter(start)'),
+    failure: 'ensures_failed',
+  );
+
   final delivery = read('delivery.dart');
   check('delivery.dart', 'Original parcel timeline', delivery);
   check(

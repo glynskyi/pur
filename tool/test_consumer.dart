@@ -168,6 +168,32 @@ List<Entry> entries(List<Event> items) => items.map(toEntry).nonNulls.toList();
       'A mapper-only edit dropped an item and failed both checks.',
     );
 
+    const stamp = 'class Scan(final DateTime at);';
+    const interval = """import '../models.dart';
+/// @ensures result == scans.where((s) => start <= s.at && s.at < end)
+List<Scan> select(List<Scan> scans, DateTime start, DateTime end) =>
+    scans.where((x) => !x.at.isBefore(start) && x.at.isBefore(end)).toList();
+""";
+    modelFile.writeAsStringSync(stamp);
+    source.writeAsStringSync(interval);
+    await run([...cli, '--write-lock']);
+    await run(build);
+    source.writeAsStringSync(
+      interval.replaceFirst('!x.at.isBefore(start)', 'x.at.isAfter(start)'),
+    );
+    await run([...cli, '--json', '--check-lock'], failure: 'x.at == start');
+    await run(build, failure: 'ensures_failed');
+    source.writeAsStringSync(interval);
+    await run(build);
+    modelFile.writeAsStringSync(stamp.replaceFirst('DateTime', 'Object'));
+    await run(cli, failure: 'unsupported');
+    await run(build, failure: 'unsupported');
+    modelFile.writeAsStringSync(stamp);
+    await run(build);
+    stdout.writeln(
+      'Both checks detected a missed boundary and a changed field type.',
+    );
+
     final sales = File('example/collections.dart').readAsStringSync();
     source.writeAsStringSync(sales);
     await run([...cli, '--write-lock']);

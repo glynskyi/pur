@@ -19,7 +19,9 @@ other event registrations need their own contracts or tests.
 
 ## Scalar value rules
 
-- Use explicit `int`, `bool` or same-file enum input and return types. Inputs include named
+- Use explicit `int`, `bool` or same-file enum input and return types.
+  [Time comparisons](#time-windows) also accept `DateTime` and Jiffy inputs.
+  Inputs include named
   parameters. Default values are irrelevant because all allowed input values
   are considered. `result` is reserved for postconditions.
 - Multiple `requires` clauses are conjoined. They must leave at least one
@@ -75,6 +77,95 @@ pairs to 1,024 per step.
 If a limit is reached, extract a smaller rule. Unsupported reachable code
 and inconclusive results cause a failing check. The default uses no external
 process. See [the SMT model](solvers.md) for the other backends.
+
+## Time windows
+
+The [shift example](../example/intervals.dart) uses a shared endpoint for
+two consecutive shifts. Choose who owns that instant before writing the rule.
+For shifts that include their start and exclude their end, the rule is
+`@ensures result == (start <= at && at < end)` on a boolean function.
+If the end means the **last included instant**, use `at <= end` instead.
+
+### Comparing instants
+
+In the comment, `<`, `<=`, `>` and `>=` compare instants of the same type.
+In Dart code use `DateTime.isBefore`, `isAfter`, `isAtSameMomentAs` or
+`compareTo` compared with zero. Pur models the sign of `compareTo`. It
+rejects raw `DateTime` equality because two representations of the same
+instant can differ in their UTC flags. The model uses integer microseconds
+within Dart's native range of 100 million days on either side of the Unix
+epoch. Calendar and time zone operations are outside the scalar interpreter.
+The same input and precondition rules as other scalar contracts apply.
+
+For code importing `package:jiffy/jiffy.dart` directly without a prefix,
+the checker models the following Jiffy comparisons under the default
+microsecond semantics tested with Jiffy 6.4.5.
+
+| Expression in Dart | Meaning |
+| --- | --- |
+| `t.isBetween(a, b)` | `a < t && t < b` |
+| `t.isBefore(a)` or `t.isAfter(a)` | `t < a` or `t > a` |
+| `t.isSameOrBefore(a)` or `t.isSameOrAfter(a)` | `t <= a` or `t >= a` |
+| `t.isSame(a)` | Same instant |
+
+Pur uses this model without calling Jiffy. An explicit `unit:` is
+unsupported. Check the behavior of your dependency version when upgrading.
+
+### Comparing the contents of a filtered list
+
+```dart
+class Booking(final DateTime at);
+
+/// @ensures result == bookings.where((b) =>
+///     first <= b.at && b.at < next)
+List<Booking> booked(List<Booking> bookings, DateTime first, DateTime next) =>
+    bookings.where((item) =>
+        !item.at.isBefore(first) && item.at.isBefore(next)).toList();
+```
+
+Here `==` specifies the sequence of retained items, including duplicates
+and order. The proof uses an arbitrary input item. A direct, pure `where`
+followed by `toList` keeps the same sequence for all inputs exactly when
+both predicates agree for every item. The checker looks for a disagreement
+using the selected solver and tries to report a witness at a named edge of
+a nonempty window. An issue points to the predicate. A single differing
+item suffices to refute the rule.
+
+- Use a `List<T>` parameter or final instance field, a direct `where`
+  with one synchronous inline callback and a direct `toList()`, optionally
+  with literal `growable: false` or `true`. Extra filters, reordering and
+  other uses of the list are unsupported.
+- Write two comparisons joined by `&&` in the comment. Use the same
+  timestamp in both comparisons and two distinct endpoint names.
+  The row can be a timestamp or have a final timestamp field. Direct local
+  imports of row declarations work as for other list contracts. You can
+  wrap the comment after `=>` or `&&`.
+- A Jiffy projection such as `r.at.asJiffy` must occur in the rule and
+  predicate. Pur recognizes a same-file extension getter on `DateTime`
+  returning `Jiffy.parseFromMillisecondsSinceEpoch(millisecondsSinceEpoch)`
+  or `Jiffy.parseFromDateTime(this)`, including dot shorthand. The proof
+  is about the converted value. Millisecond conversion can discard precision.
+- Use typed parameters, final fields, or named eager final local bounds
+  initialized with a supported `DateTime` constructor or a chain on
+  `Jiffy.now()` using `add`, `subtract`, `startOf` and `endOf`.
+  Local names are visible in this filter rule. Each endpoint is an
+  independent symbolic instant. The proof covers ordered, equal and reversed
+  bounds, without assuming that a day lasts exactly 24 hours.
+
+For example, if `first` is the beginning of a day and `last` is the last
+instant of that day, this rule catches a strict `isBetween(first, last)`.
+
+```dart
+/// @ensures result == entries.where((e) =>
+///     first <= e.at.asJiffy && e.at.asJiffy <= last)
+```
+
+The checker assumes ordinary library methods, immutable timestamp reads,
+pure predicate evaluation and normal completion. An endpoint witness
+describes values at the comparison. The checker cannot establish that the
+calendar code produces the desired dates, that a particular timestamp
+survives input conversion, or that two reads of the clock are consistent.
+Test those separately, including clock changes and short or long local days.
 
 ## Workflow rules
 

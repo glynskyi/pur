@@ -213,9 +213,7 @@ extension on ListProof {
       );
     }
     if (kind == 'DateTime') return kind;
-    if (kind == 'Jiffy' &&
-        directImports(node.root as CompilationUnit)
-            .any((i) => i.uri.stringValue == 'package:jiffy/jiffy.dart')) {
+    if (kind == 'Jiffy' && importsJiffy(node)) {
       return kind;
     }
     unsupported(

@@ -9,6 +9,7 @@ import '../example/collections.dart';
 import '../example/delivery.dart' as delivery;
 import '../example/errors.dart';
 import '../example/events.dart';
+import '../example/intervals.dart';
 import '../example/main.dart' as invoices;
 import '../example/rules.dart';
 import '../example/workflows.dart';
@@ -22,7 +23,32 @@ void main() {
       expect(report.issues, isEmpty);
       count += report.clauses;
     }
-    expect(count, 65);
+    expect(count, 70);
+  });
+
+  test('a change of shift keeps duplicate scans in their original order', () {
+    final start = DateTime.utc(2026, 1, 4);
+    final change = start.add(const Duration(hours: 23));
+    final end = change.add(const Duration(hours: 25));
+    const tick = Duration(microseconds: 1);
+    final scans = [
+      Scan(start.subtract(tick), 'outside'),
+      Scan(start, 'early'),
+      Scan(change.subtract(tick), 'last'),
+      Scan(change, 'A'),
+      Scan(change.toLocal(), 'B'),
+      Scan(change, 'A'),
+      Scan(end, 'outside'),
+    ];
+    final early = inWindow(scans, start, change);
+    final late = inWindow(scans, change, end);
+    expect(early.map((s) => s.parcelId), ['early', 'last']);
+    expect(late.map((s) => s.parcelId), ['A', 'B', 'A']);
+    for (final s in [...early, ...late]) {
+      expect(shiftsFor(s.at, start, change, end), 1);
+    }
+    expect(inWindow(scans, change, change), isEmpty);
+    expect(inWindow(scans, end, start), isEmpty);
   });
 
   test('only pending parcels disappear, and earlier updates stay last', () {

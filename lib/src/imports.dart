@@ -19,6 +19,15 @@ Iterable<ImportDirective> directImports(CompilationUnit unit) =>
           d.combinators.isEmpty,
     );
 
+bool importsJiffy(AnnotatedNode node) {
+  final unit = node.root as CompilationUnit;
+  return directImports(unit)
+          .any((i) => i.uri.stringValue == 'package:jiffy/jiffy.dart') &&
+      !unit.declarations.whereType<ClassDeclaration>().any(
+        (d) => d.namePart.typeName.lexeme == 'Jiffy',
+      );
+}
+
 /// Share resolution rules between the CLI and builder. Only read direct,
 /// unprefixed imports in this package's lib directory.
 Future<Map<String, String>> readModelImports(

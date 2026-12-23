@@ -59,6 +59,7 @@ Put one directive per documentation line, above any annotations such as
 | --- | --- | --- |
 | A debit spends too much | `@requires amount <= credit` | The assumption at each supported call in another verified function |
 | Stock goes negative | `@ensures result >= 0` | Every reachable return for allowed inputs |
+| An event disappears at midnight | `@ensures result == events.where((e) => start <= e.at && e.at < end)` | Exact membership, including both boundaries |
 | The chart drops empty slots | `@ensures result.length == 8` | Number of output items |
 | The chart is shifted by one | `@ensures result[i].slot == i + 1` | The label of each item in a counted loop |
 | A report loses bookings | `@ensures result.sum(occupied) == input.sum(seats)` | Each input contributes its seat count once |
@@ -73,6 +74,35 @@ Put one directive per documentation line, above any annotations such as
 | A timeout becomes an empty success | `@on TimeoutException from api.fetch -> return Failure` | Protected await and explicit exits of the typed handler |
 | Edits start running concurrently | `@transformer Edit sequential` | One direct `on<Edit>` registration with the named transformer |
 | A failed refresh shows stale data | `@emits catch Loading -> Failed` | Named states emitted by the catch path, paired with a normal path rule |
+
+### Which shift gets a scan at midnight?
+
+If two shifts both exclude their shared boundary, a parcel scanned at
+midnight vanishes from both reports. Describe the intended interval once.
+
+```dart
+class Scan(final DateTime at, final String parcelId);
+
+/// @ensures result == scans.where((s) => start <= s.at && s.at < end)
+List<Scan> inWindow(List<Scan> scans, DateTime start, DateTime end) =>
+    scans.where((s) => !s.at.isBefore(start) && s.at.isBefore(end)).toList();
+```
+
+The comment includes the start and excludes the end. Pur compares the actual
+predicate with the rule for every possible timestamp and pair of bounds.
+Change `!s.at.isBefore(start)` to `s.at.isAfter(start)` and Pur reports
+the missed scan at the predicate.
+
+```text
+[ensures_failed] inWindow: filter drops an item at s.at == start with start < end. Expected inclusion.
+```
+
+Use the same comparisons for a helper that takes `DateTime` parameters.
+The [shift example](example/intervals.dart) proves that each scan between
+the first start and the last end belongs to exactly one shift. The
+[interval guide](doc/verification.md#time-windows) also covers Jiffy,
+including the strict endpoints of `isBetween`. Pur checks the comparisons.
+Test the code that computes local midnights and changes time zones separately.
 
 ### Where did a parcel go?
 
@@ -430,6 +460,7 @@ Running `flutter build` by itself does not invoke this checker.
 | Examples | Cases |
 | --- | --- |
 | [Invoice](example/main.dart) | Coupon redemption |
+| [Time windows](example/intervals.dart) | A timestamp filter and two adjacent shifts with no gaps or duplicate scans |
 | [Business rules](example/rules.dart) | Stock reservation, page limits, adjacent time windows, team access, retry backoff, delivery estimates |
 | [Composition](example/composition.dart) | Credit checks across calls, alert severity escalation |
 | [Collections](example/collections.dart) | Printed quantities, seat totals, enum labels, sales channels, hourly revenue |

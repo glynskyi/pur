@@ -1,3 +1,15 @@
+## 0.8.0
+
+- Check chronological comparisons on `DateTime` inputs in value contracts.
+  Compose verified predicates to check adjacent time windows.
+- Check `@ensures result == rows.where((r) => start <= r.at && r.at < end)`
+  against the returned filter. Report a missed or extra item at the
+  predicate and prefer a counterexample at a named boundary.
+- Model Jiffy comparisons at default precision, including `isBetween`. No
+  Jiffy dependency is required to run Pur.
+- Add a [shift example](example/intervals.dart) and a runnable regression
+  that loses a scan at the start of a shift.
+
 ## 0.7.0
 
 - Check a named `when` or `maybeWhen` callback with `@ensures case`. Match

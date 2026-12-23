@@ -39,6 +39,11 @@ example/events.dart :: BalanceBloc._refresh @sequence try amount = await read() 
 example/events.dart :: CartBloc @transformer AddItem sequential
 example/events.dart :: CartBloc._add @awaits persist
 example/events.dart :: SearchBloc @transformer Search restartable
+example/intervals.dart :: containsInstant @ensures result == (start <= at && at < end)
+example/intervals.dart :: inWindow @ensures result == scans.where((s) => start <= s.at && s.at < end)
+example/intervals.dart :: shiftsFor @ensures result == 1
+example/intervals.dart :: shiftsFor @requires start < change && change < end
+example/intervals.dart :: shiftsFor @requires start <= at && at < end
 example/main.dart :: amountDue @ensures coupon < subtotal || result == 0
 example/main.dart :: amountDue @ensures coupon >= subtotal || result == subtotal - coupon
 example/main.dart :: amountDue @ensures result >= 0 && result <= subtotal

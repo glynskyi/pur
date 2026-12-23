@@ -2,6 +2,7 @@ import 'package:analyzer/dart/ast/ast.dart';
 
 import 'clause.dart';
 import 'decisions.dart';
+import 'imports.dart';
 import 'integer.dart';
 import 'linear.dart';
 
@@ -202,6 +203,7 @@ final class Proof {
               'int',
               'bool',
               'DateTime',
+              'Jiffy',
             }.contains(field.type?.toSource()) &&
             field.name != null) {
           inputs.add(field);
@@ -229,14 +231,18 @@ final class Proof {
           facts.addAll([_min - x, x - _max]);
         case 'bool':
           choices[key] = [false, true];
-        case 'DateTime':
-          base[key] = _Instant.input(key, facts);
+        case 'DateTime' || 'Jiffy':
+          final type = param.type!.toSource();
+          if (type == 'Jiffy' && !importsJiffy(node)) {
+            unsupported(param.offset, 'Use a direct unprefixed Jiffy import.');
+          }
+          base[key] = _Instant.input(key, facts, type: type);
         default:
           final values = _enums.values[param.type?.toSource()];
           if (values == null) {
             unsupported(
               param.offset,
-              '$name: give $key an explicit int, bool, DateTime or same-file enum type.',
+              '$name: give $key an explicit int, bool, DateTime, Jiffy or same-file enum type.',
             );
           }
           choices[key] = values;
@@ -304,6 +310,7 @@ final class Proof {
                 'int',
                 'bool',
                 'DateTime',
+                'Jiffy',
               ].contains(variables.type?.toSource()):
         var paths = [path];
         for (final variable in variables.variables) {
