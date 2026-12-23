@@ -16,6 +16,7 @@ final class _Step(
   final String? capture,
   final Expression? pattern, {
   final String? yielded,
+  final bool returned = false,
 });
 
 List<_Step> _parseSteps(String text, int offset) {
@@ -24,6 +25,9 @@ List<_Step> _parseSteps(String text, int offset) {
   final unused = <String>{};
   final steps = <_Step>[];
   for (final source in text.split('->').map((s) => s.trim())) {
+    if (steps.lastOrNull?.returned ?? false) {
+      invalid('The return call must be the last step.');
+    }
     if (source.startsWith('yield ')) {
       final value = source.substring(6).trim();
       if (!captures.contains(value)) {
@@ -33,8 +37,12 @@ List<_Step> _parseSteps(String text, int offset) {
       steps.add(_Step(source, '', false, null, null, yielded: value));
       continue;
     }
-    var rest = source;
-    final binding = _capture.firstMatch(rest);
+    final returned = source.startsWith('return ');
+    if (returned && steps.any((s) => s.yielded != null)) {
+      invalid('A generator cannot return a value.');
+    }
+    var rest = returned ? source.substring(7).trimLeft() : source;
+    final binding = returned ? null : _capture.firstMatch(rest);
     final label = binding?[1];
     if (binding != null) {
       if (!captures.add(label!)) {
@@ -44,14 +52,23 @@ List<_Step> _parseSteps(String text, int offset) {
     }
     final awaited = rest.startsWith('await ');
     if (awaited) rest = rest.substring(6).trimLeft();
-    if (_identifier.hasMatch(rest)) {
+    if (!returned && _identifier.hasMatch(rest)) {
       steps.add(_Step(source, rest, awaited, label, null));
       if (label != null) unused.add(label);
       continue;
     }
     final call = _callPattern(rest, offset);
     unused.removeAll(_references(call));
-    steps.add(_Step(source, invocationName(call)!, awaited, label, call));
+    steps.add(
+      _Step(
+        source,
+        invocationName(call)!,
+        awaited,
+        label,
+        call,
+        returned: returned,
+      ),
+    );
     if (label != null) unused.add(label);
   }
   if (unused.isNotEmpty) {
@@ -62,7 +79,8 @@ List<_Step> _parseSteps(String text, int offset) {
 
 Expression _callPattern(String source, int offset) {
   final call = parseContractExpression(source);
-  if (call is MethodInvocation && _validPattern(call)) {
+  if (call is MethodInvocation &&
+      _validPattern(call, sequence: true, root: true)) {
     return call;
   }
   throw Problem(
@@ -83,6 +101,10 @@ Iterable<String> _references(Expression expression) sync* {
   } else if (e is BinaryExpression) {
     yield* _references(e.leftOperand);
     yield* _references(e.rightOperand);
+  } else if (e is ListLiteral) {
+    for (final element in e.elements.whereType<SpreadElement>()) {
+      yield* _references(element.expression);
+    }
   } else if (_arguments(e) case final args?) {
     for (final a in args.arguments) {
       yield* _references(a.argumentExpression);
@@ -98,7 +120,12 @@ ArgumentList? _arguments(Expression e) => switch (e) {
   _ => null,
 };
 
-bool _validPattern(Expression expression) {
+bool _validPattern(
+  Expression expression, {
+  bool sequence = false,
+  bool root = false,
+}) {
+  bool valid(Expression child) => _validPattern(child, sequence: sequence);
   final e = _unwrap(expression);
   if (e is SimpleIdentifier ||
       e is ThisExpression ||
@@ -111,22 +138,44 @@ bool _validPattern(Expression expression) {
   }
   if (e is PrefixedIdentifier) return true;
   if (e is PropertyAccess) {
-    return !e.isNullAware && e.target != null && _validPattern(e.target!);
+    return !e.isNullAware && e.target != null && valid(e.target!);
   }
   if (e is BinaryExpression) {
-    return const {'==', '!='}.contains(e.operator.lexeme) &&
-        _validPattern(e.leftOperand) &&
-        _validPattern(e.rightOperand);
+    return (const {'==', '!='}.contains(e.operator.lexeme) ||
+            (sequence && e.operator.lexeme == '+')) &&
+        valid(e.leftOperand) &&
+        valid(e.rightOperand);
+  }
+  if (sequence && e is ListLiteral) {
+    return e.elements.isNotEmpty &&
+        e.typeArguments == null &&
+        e.elements.every(
+          (item) =>
+              item is SpreadElement &&
+              !item.isNullAware &&
+              valid(item.expression),
+        );
   }
   final args = _arguments(e);
   final name = invocationName(e);
+  // Dispatch uses the exact receiver as part of the call name. Only
+  // the outer call's arguments participate in binding and wildcards.
+  final chained =
+      root &&
+      e is MethodInvocation &&
+      e.target is MethodInvocation &&
+      _validPattern(e.target!) &&
+      !_references(e.target!).contains('_');
   if (name == null ||
       args == null ||
-      !_identifier.hasMatch(name.startsWith('.') ? name.substring(1) : name) ||
+      (!chained &&
+          !_identifier.hasMatch(
+            name.startsWith('.') ? name.substring(1) : name,
+          )) ||
       (e is MethodInvocation && e.typeArguments != null)) {
     return false;
   }
-  return args.arguments.every((a) => _validPattern(a.argumentExpression));
+  return args.arguments.every((a) => valid(a.argumentExpression));
 }
 
 // Only blocks, direct declarations and structured branches are admitted by
@@ -214,6 +263,22 @@ bool _match(
         a.operator.lexeme == b.operator.lexeme &&
         _match(a.leftOperand, b.leftOperand, bindings, row) &&
         _match(a.rightOperand, b.rightOperand, bindings, row);
+  }
+  if (a is ListLiteral) {
+    if (b is! ListLiteral || a.elements.length != b.elements.length) {
+      return false;
+    }
+    for (var i = 0; i < a.elements.length; i++) {
+      final expected = a.elements[i];
+      final actual = b.elements[i];
+      if (expected is! SpreadElement ||
+          actual is! SpreadElement ||
+          actual.isNullAware ||
+          !_match(expected.expression, actual.expression, bindings, row)) {
+        return false;
+      }
+    }
+    return true;
   }
   if (_arguments(a) case final args?) {
     final other = _arguments(b);

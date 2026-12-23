@@ -21,6 +21,14 @@ String _name(MethodInvocation call) {
 Expression _unwrap(Expression e) =>
     e is ParenthesizedExpression ? _unwrap(e.expression) : e;
 
+bool _setup(Statement statement) => switch (statement) {
+  ExpressionStatement(:final expression) =>
+    expression is! ThrowExpression && expression is! RethrowExpression,
+  VariableDeclarationStatement(:final variables) => !variables.isLate,
+  EmptyStatement() => true,
+  _ => false,
+};
+
 final class _Calls(final Set<String> watched)
     extends RecursiveAstVisitor<void> {
   final found = <MethodInvocation>[];
@@ -74,15 +82,17 @@ final class Sequence(
       // returns but reject ambiguous targets or an unconditional early exit.
       for (final prefix in statements.take(statements.length - 1)) {
         switch (prefix) {
-          case ExpressionStatement(:final expression)
-              when expression is! ThrowExpression &&
-                  expression is! RethrowExpression:
-          case VariableDeclarationStatement():
+          case _ when _setup(prefix):
+          case IfStatement(
+                caseClause: null,
+                thenStatement: Block(:final statements),
+                elseStatement: null,
+              )
+              when statements.every(_setup):
           case IfStatement(
             thenStatement: ReturnStatement(),
             elseStatement: null,
           ):
-          case EmptyStatement():
             break;
           default:
             unsupported(
@@ -98,7 +108,7 @@ final class Sequence(
       case BlockFunctionBody(:final block):
         checkBlock(block);
       case ExpressionFunctionBody(:final expression):
-        _exit(_advance(expression, _start), expression.offset);
+        _exit(_advance(expression, _start, isReturn: true), expression.offset);
       default:
         unsupported(body.offset, '$name: provide a function body.');
     }
@@ -266,6 +276,7 @@ final class Sequence(
       final n = cursor.next;
       final step = n < steps.length ? steps[n] : null;
       if (step == null ||
+          (step.returned && !isReturn) ||
           step.target != _name(call) ||
           step.awaited != (root is AwaitExpression)) {
         final expected = step?.source ?? 'no further tracked calls';

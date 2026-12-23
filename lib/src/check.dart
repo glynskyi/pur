@@ -140,15 +140,19 @@ final class _Checker(
       if (clause.kind == 'sequence') {
         while (i + 1 < tokens.length) {
           final next = tokens[i + 1].lexeme;
-          if (!next.startsWith('///') ||
-              !next.substring(3).trimLeft().startsWith('->')) {
+          if (!next.startsWith('///')) break;
+          final line = next.substring(3).trim();
+          // A call or spread list can be wrapped at a delimiter. A
+          // complete step only continues at the next arrow.
+          if (line.isEmpty ||
+              line.startsWith('@') ||
+              (!line.startsWith('->') &&
+                  !clause.text.endsWith('(') &&
+                  !clause.text.endsWith('[') &&
+                  !clause.text.endsWith(','))) {
             break;
           }
-          clause = Clause(
-            clause.offset,
-            clause.kind,
-            '${clause.text} ${next.substring(3).trim()}',
-          );
+          clause = Clause(clause.offset, clause.kind, '${clause.text} $line');
           i++;
         }
       }

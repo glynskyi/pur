@@ -114,7 +114,7 @@ void main() {
     'x = f -> g(xx)',
     'x = f -> g(x: other)',
     '_ = f -> g(_)',
-    'f(id + 1)',
+    'f(id - 1)',
     'f() trailing',
     'f()?.then()',
     'f() ; g()',
