@@ -1,5 +1,10 @@
 part of 'sequence.dart';
 
+bool returnsSwitch(FunctionBody body) {
+  final result = directReturn(body);
+  return result != null && _unwrap(result) is SwitchExpression;
+}
+
 /// Check the result of an explicit type branch. This does not establish
 /// that the caller reaches that branch or resolve subtyping across files.
 void checkMapping(

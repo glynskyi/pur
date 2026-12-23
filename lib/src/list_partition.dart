@@ -1,5 +1,7 @@
 part of 'collections.dart';
 
+final enumIteration = RegExp(r'^([a-zA-Z_$][\w$]*)\.values(?:\.reversed)?$');
+
 extension on _Models {
   /// Use the declared direct variants of a sealed data family. Refuse an
   /// incomplete library or a hierarchy with overlapping implementation edges.
@@ -58,8 +60,7 @@ extension on ListProof {
   /// selects every disjoint variant exactly once.
   void _partition(MethodInvocation map, _Sum input, String field) {
     final target = map.target?.toSource() ?? '';
-    final match = RegExp(r'^([a-zA-Z_$][\w$]*)\.values(?:\.reversed)?$')
-        .firstMatch(target);
+    final match = enumIteration.firstMatch(target);
     if (match == null) {
       unsupported(
         map.offset,

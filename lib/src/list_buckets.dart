@@ -283,12 +283,15 @@ extension on ListProof {
 
 /// Reject extra reads as well as writes. Passing a list to an unmodelled
 /// call can mutate it. A null value means no reference is permitted.
-final class _OnlyUses(final Map<String, AstNode?> allowed)
-    extends RecursiveAstVisitor<void> {
+final class _OnlyUses(
+  final Map<String, AstNode?> allowed, [
+  final Set<AstNode> additional = const {},
+]) extends RecursiveAstVisitor<void> {
   @override
   void visitSimpleIdentifier(SimpleIdentifier node) {
     if (allowed.containsKey(node.name) &&
         allowed[node.name] != node &&
+        !additional.contains(node) &&
         !node.inDeclarationContext() &&
         !node.isQualified) {
       unsupported(

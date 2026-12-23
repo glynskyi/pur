@@ -205,16 +205,21 @@ final class _Checker(
     FunctionBody body,
   ) {
     final values = <Clause>[];
+    late final transfer = ListTransfer(node, name, parameters, body, imports);
     final emissions = <Clause>[];
     for (final clause in _rules(node, name)) {
       switch (clause.kind) {
         case 'ensures' when clause.text.startsWith('case '):
-          if (returnsList(node) && isListMap(body)) {
-            values.add(clause);
-            continue;
-          }
           try {
-            checkMapping(node, name, clause, parameters, body);
+            if (returnsList(node) && !returnsSwitch(body)) {
+              if (isEnumMap(body)) {
+                values.add(clause);
+              } else {
+                transfer.check(clause);
+              }
+            } else {
+              checkMapping(node, name, clause, parameters, body);
+            }
           } on Problem catch (error) {
             report(error);
           }

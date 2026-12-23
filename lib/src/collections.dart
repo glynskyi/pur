@@ -8,12 +8,14 @@ import 'decisions.dart';
 import 'imports.dart';
 import 'integer.dart';
 import 'invocations.dart';
+import 'sequence.dart';
 
 part 'list_buckets.dart';
 part 'list_loop.dart';
 part 'list_models.dart';
 part 'list_partition.dart';
 part 'list_sum.dart';
+part 'list_transfer.dart';
 
 bool returnsList(AnnotatedNode node) {
   final type = switch (node) {
@@ -27,12 +29,12 @@ bool returnsList(AnnotatedNode node) {
       type.question == null;
 }
 
-/// A mapper returning a switch directly still uses ordinary case clauses,
-/// even if its declared return type happens to be a list.
-bool isListMap(FunctionBody body) {
+bool isEnumMap(FunctionBody body) {
   final result = directReturn(body);
-  return _call(result, 'mapNotNull') != null ||
-      _call(_call(result, 'toList')?.target, 'map') != null;
+  final map =
+      _call(result, 'mapNotNull') ??
+      _call(_call(result, 'toList')?.target, 'map');
+  return map != null && enumIteration.hasMatch(map.target?.toSource() ?? '');
 }
 
 int? _literal(Expression? e) {

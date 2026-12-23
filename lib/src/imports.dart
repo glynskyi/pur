@@ -6,7 +6,9 @@ import 'clause.dart';
 
 bool needsModels(String source) =>
     contractMarker.hasMatch(source) &&
-    RegExp(r'\.\s*sum\s*\(|\bresult\s*\[').hasMatch(source);
+    (RegExp(r'\.\s*sum\s*\(|\bresult\s*\[').hasMatch(source) ||
+        (RegExp(r'\bensures\s+case\s').hasMatch(source) &&
+            RegExp(r'\bList\s*<').hasMatch(source)));
 
 Iterable<ImportDirective> directImports(CompilationUnit unit) =>
     unit.directives.whereType<ImportDirective>().where(

@@ -24,28 +24,30 @@ final class _Models(
   final AnnotatedNode node,
   final Map<String, String> imports,
 ) {
-  late final _units = _readUnits();
-  List<CompilationUnit> _readUnits() {
+  // Read only libraries that can declare the requested symbol. A repository
+  // can also import many large generated clients. Cache parsed units by URI.
+  final _cache = <String, CompilationUnit>{};
+
+  Iterable<CompilationUnit> _units(String symbol) sync* {
     final main = node.root as CompilationUnit;
-    final units = [main];
+    yield main;
     for (final d in directImports(main)) {
-      final source = imports[d.uri.stringValue];
-      if (source == null) continue;
-      final parsed = parseString(content: source, throwIfDiagnostics: false);
-      if (parsed.errors.isNotEmpty) {
-        unsupported(
-          d.offset,
-          'Cannot read model declarations from ${d.uri.stringValue}.',
-        );
-      }
-      units.add(parsed.unit);
+      final uri = d.uri.stringValue;
+      final source = imports[uri];
+      if (uri == null || source == null || !source.contains(symbol)) continue;
+      yield _cache.putIfAbsent(uri, () {
+        final parsed = parseString(content: source, throwIfDiagnostics: false);
+        if (parsed.errors.isNotEmpty) {
+          unsupported(d.offset, 'Cannot read declarations from $uri.');
+        }
+        return parsed.unit;
+      });
     }
-    return units;
   }
 
   T _find<T extends CompilationUnitMember>(String name) {
     final choices = [
-      for (final unit in _units)
+      for (final unit in _units(name))
         for (final d in unit.declarations.whereType<T>())
           if (switch (d) {
             ClassDeclaration() => d.namePart.typeName.lexeme == name,
