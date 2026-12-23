@@ -2,6 +2,7 @@
 .packages
 build/
 pubspec.lock
+pur.lock
 coverage/
 doc/api/
 .idea/

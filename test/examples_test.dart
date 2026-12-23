@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:pur/pur.dart';
 import 'package:test/test.dart';
 
+import '../example/composition.dart';
 import '../example/errors.dart';
 import '../example/events.dart';
 import '../example/main.dart' as invoices;
@@ -19,7 +20,7 @@ void main() {
       expect(report.issues, isEmpty);
       count += report.clauses;
     }
-    expect(count, 26);
+    expect(count, 39);
   });
 
   test('the introductory mistake produces the documented inputs', () {
@@ -39,6 +40,35 @@ void main() {
     expect(Shipping.express.days, 1);
   });
 
+  test('credit checks and escalation agree with the verified examples', () {
+    expect(purchase(10, 11), 10);
+    expect(purchase(10, 10), 0);
+    expect(purchase(10, 4), 6);
+    expect(Severity.low.escalate(.critical), Severity.critical);
+    expect(Severity.critical.escalate(.normal), Severity.critical);
+    expect(Severity.normal.wireCode, 10);
+  });
+
+  test('balance refresh preserves both payloads and emission order', () async {
+    final error = TimeoutException('offline');
+    for (final success in [true, false]) {
+      final bloc = BalanceBloc(() async => success ? 50 : throw error);
+      final done = expectLater(
+        bloc.stream,
+        emitsInOrder([
+          isA<Loading>(),
+          if (success)
+            isA<Loaded>().having((s) => s.cents, 'cents', 50)
+          else
+            isA<Failed>().having((s) => s.error, 'error', same(error)),
+        ]),
+      );
+      bloc.add(Refresh());
+      await done;
+      await bloc.close();
+    }
+  });
+
   test('the saved payload reaches the cache before notification', () async {
     final io = _NotesStore();
     final notes = Notes(io, io);
@@ -54,7 +84,7 @@ void main() {
     'an asynchronously delivered timeout takes the intended channel',
     () async {
       final error = TimeoutException('offline');
-      final catalog = Catalog(_SlowCatalog(error));
+      final catalog = Catalog(_FailingCatalog(error));
       expect(label(await catalog.asResult()), 'Try again');
       await expectLater(
         catalog.translate(),
@@ -68,6 +98,12 @@ void main() {
       expect(called, isTrue);
     },
   );
+
+  test('an unrelated exception still reaches the caller of asResult', () async {
+    final error = FormatException('malformed response');
+    final catalog = Catalog(_FailingCatalog(error));
+    await expectLater(catalog.asResult(), throwsA(same(error)));
+  });
 
   test(
     'sequential registration plus an awaited write preserves increments',
@@ -109,9 +145,9 @@ void main() {
   });
 }
 
-final class _SlowCatalog(final TimeoutException timeout) implements CatalogApi {
+final class _FailingCatalog(final Exception error) implements CatalogApi {
   @override
-  Future<List<String>> fetch() => Future.error(timeout);
+  Future<List<String>> fetch() => Future.error(error);
 }
 
 final class _NotesStore() implements NotesApi, NotesCache {

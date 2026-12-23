@@ -1,23 +1,27 @@
 ---
 name: pur
-description: Write, test and review pur directives in Dart and Flutter. Use for static postconditions, repository error policies, awaited call order, or BLoC event transformer checks when adopting or maintaining this package.
+description: Write, test and review Pur contracts in Dart and Flutter. Use when checking business rules, enum mappings, repository error handling, awaited work, BLoC event order and states, or pur.lock changes.
 ---
 
-# Use pur
+# Use Pur
 
 Start from a requirement, existing test, or documented caller expectation. Pick a regression the team wants to catch. Keep behavior changes separate from contract adoption. Check the project's SDK manager and installed version. For a new dependency use `dart pub add dev:pur` or the Flutter equivalent.
 
 ## Choose the narrowest check
 
-Put one `/// @contract` line per clause in the declaration's documentation, above annotations.
+Put one clause per documentation line above annotations. Use the short spelling such as `/// @ensures result >= 0`. The old `@contract` prefix remains valid.
 
-- For a synchronous function with explicit `int` or `bool` inputs and output, use `requires` for caller assumptions and `ensures` for guarantees over the inputs and `result`. Bounds should come from the domain. Check both the range and at least one relationship that would reject a constant implementation. Conditions may use comparisons, boolean operators, linear integer expressions and ternaries. Use final locals, branches and returns. Same-file enum getters can use `index` and `this == .member`.
+- For a synchronous function with explicit `int`, `bool` or same-file enum types, use `@requires` for caller assumptions and `@ensures` for guarantees over the inputs and `result`. Bounds should come from the domain. Check both a range and a relationship that rejects a constant implementation. Prefer final locals, branches and linear integer expressions. To verify a direct call between top-level functions, give both functions contracts, keep them in one file and pass every argument.
+- For integer enum getters, use `/// @unique` for wire codes and `/// @increasing` for strictly ordered scales. Neither permits preconditions. An enum comparison can refer to verified getters such as `result.rank`.
+- For optional work, use `/// @awaits api.save, cache.put`. Each matching call must appear and be directly awaited in this function, including in cleanup. This leaves ordering and path coverage open.
 - For a method that should complete its write before notifying, use `/// @sequence await store.save -> notify`. The named direct calls must match in order and count on every normal exit. An early return is a path too. Separate checked steps into eager locals or statements. Avoid rewriting valid concurrency just to satisfy a sequence.
-- For a direct `Bloc` subclass, put `/// @transformer Edit sequential` on the class to protect one `on<Edit>` registration in the constructor. The other policies are `restartable`, `droppable` and `concurrent`. Check that event handlers await their work separately.
+- For a direct `Bloc` subclass, put `/// @transformer Edit sequential` on the class to protect one `on<Edit>` registration in the constructor. The other policies are `restartable`, `droppable` and `concurrent`. Check that event handlers await their work separately. Use `/// @emits Loading -> Ready` and `/// @emits catch Loading -> Failed` on a handler with a terminal try/catch. List every normal sequence, including `none` for a silent return. Test payloads and actual scheduling.
 - For a repository, use `/// @on TimeoutException from api.fetch -> return Failure`, `-> throw ServiceUnavailable` or `-> rethrow`. Use a single outer try, a directly awaited call and explicit typed handler exits. Respect the existing error model. Other failures may escape.
 
 ## Verify
 
 Run `dart analyze`, `dart run pur --require-contracts <path>` and the relevant tests. For a counterexample, reproduce the inputs in a test and compare the actual specification with the implementation. Diagnose overflow at the intermediate operation. Avoid strengthening preconditions merely to hide a failure. Treat unsupported or inconclusive output as an open question.
+
+Review `dart run pur --list` against the intended declarations. If the project tracks `pur.lock`, use `dart run pur --check-lock` with the project's CI paths. Regenerate with `--write-lock` only for intended contract changes and inspect the diff.
 
 When practical, check a deliberately wrong version in an isolated copy or pass a modified string to `checkContracts`. Expect the relevant diagnostic and verify the original still passes. Preserve other edits. Report the clauses covered, assumptions, and unverified behavior. The checker uses source syntax, assumes ordinary Dart core types, and does not audit every caller or resolve all possible exceptions.

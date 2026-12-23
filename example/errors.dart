@@ -17,8 +17,7 @@ final class Catalog(final CatalogApi api) {
   /// @on TimeoutException from api.fetch -> return Failure
   Future<Result<List<String>>> asResult() async {
     try {
-      final products = await api.fetch();
-      return Success(products);
+      return Success(await api.fetch());
     } on TimeoutException {
       return Failure('Try again');
     }

@@ -5,7 +5,7 @@ should an outer retry policy handle the original timeout, or should transport
 details stay behind the repository boundary? These decisions lead to different
 contracts for the same API call.
 
-| Caller expectation | Handler contract after `on TimeoutException from api.fetch ->` |
+| Caller expectation | Handler contract after `@on TimeoutException from api.fetch ->` |
 | --- | --- |
 | Render the failure as a normal state | `return Failure` |
 | Catch a stable domain exception | `throw CatalogUnavailable` |
@@ -33,6 +33,23 @@ having the dependency return `Future.error(TimeoutException('offline'))`.
 Assert both the failure variant and the recovery information the UI needs.
 A structural check can confirm `return Failure(...)` but cannot tell whether
 its message or payload is correct.
+
+```dart
+/// @on TimeoutException from api.fetch -> return Failure
+Future<Result<List<String>>> asResult() async {
+  try {
+    return Success(await api.fetch());
+  } on TimeoutException {
+    return Failure('Try again');
+  }
+}
+```
+
+The same policy works with a named factory. For `return .failure(...)`
+spell the directive's action `return .failure`. For a cache update that
+only runs on some paths, add `/// @awaits cache.put` when the repository
+must wait for each write it starts. If the UI owns recovery, use
+`@emits` on the BLoC to review both the loading and recovery states.
 
 ## When an outer layer owns recovery
 
@@ -65,6 +82,6 @@ diagnostics and avoid exposing transport details to callers.
 4. Exercise the real method with a failing dependency and an unrelated
    exception. Keep tests for payloads, logging, retries and side effects.
 
-The `on` clause checks this method's syntax. It does not infer an exception
+The `@on` clause checks this method's syntax. It does not infer an exception
 set for callees, prove non-throwing code or force callers to inspect results.
 See [the precise checks](verification.md).

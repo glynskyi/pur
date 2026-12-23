@@ -105,10 +105,13 @@ const _header = '# Pur contracts v1';
 
 List<ContractIssue> _lock(List<String> actual, {required bool write}) {
   final file = File('pur.lock');
-  final exists = file.existsSync();
+  final type = FileSystemEntity.typeSync(file.path, followLinks: false);
+  final exists = type == FileSystemEntityType.file;
+  if (!exists && type != FileSystemEntityType.notFound) {
+    throw FileSystemException('Expected a regular Pur lock file', file.path);
+  }
   final previous = exists ? file.readAsLinesSync() : <String>[];
-  if (FileSystemEntity.isLinkSync(file.path) ||
-      (exists && (previous.isEmpty || previous.first != _header))) {
+  if (exists && (previous.isEmpty || previous.first != _header)) {
     throw FileSystemException('Expected a regular Pur lock file', file.path);
   }
   if (write) {

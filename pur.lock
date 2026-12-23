@@ -1,0 +1,40 @@
+# Pur contracts v1
+example/composition.dart :: Escalation.escalate @ensures result == this || result == other
+example/composition.dart :: Escalation.escalate @ensures result.rank >= rank && result.rank >= other.rank
+example/composition.dart :: Escalation.rank @increasing
+example/composition.dart :: Escalation.wireCode @unique
+example/composition.dart :: debit @ensures result == credit - amount
+example/composition.dart :: debit @requires amount >= 0 && amount <= credit
+example/composition.dart :: purchase @ensures result == (price > credit ? credit : credit - price)
+example/composition.dart :: purchase @requires credit >= 0 && price >= 0
+example/errors.dart :: Catalog.asResult @on TimeoutException from api.fetch -> return Failure
+example/errors.dart :: Catalog.propagate @on TimeoutException from api.fetch -> rethrow
+example/errors.dart :: Catalog.translate @on TimeoutException from api.fetch -> throw CatalogUnavailable
+example/events.dart :: BalanceBloc @transformer Refresh droppable
+example/events.dart :: BalanceBloc._refresh @awaits read
+example/events.dart :: BalanceBloc._refresh @emits Loading -> Loaded
+example/events.dart :: BalanceBloc._refresh @emits catch Loading -> Failed
+example/events.dart :: CartBloc @transformer AddItem sequential
+example/events.dart :: CartBloc._add @awaits persist
+example/events.dart :: SearchBloc @transformer Search restartable
+example/main.dart :: amountDue @ensures coupon < subtotal || result == 0
+example/main.dart :: amountDue @ensures coupon >= subtotal || result == subtotal - coupon
+example/main.dart :: amountDue @ensures result >= 0 && result <= subtotal
+example/main.dart :: amountDue @requires subtotal >= 0 && coupon >= 0
+example/rules.dart :: DeliveryEstimate.days @ensures result >= 1 && result <= 7
+example/rules.dart :: DeliveryEstimate.days @ensures this != .express || result == 1
+example/rules.dart :: canInvite @ensures !paid || seats == 0 || result
+example/rules.dart :: canInvite @ensures !result || paid
+example/rules.dart :: canInvite @requires seats >= 0
+example/rules.dart :: nextDelay @ensures result >= 2 && result <= 60
+example/rules.dart :: nextDelay @ensures seconds >= 30 || result == 2 * seconds
+example/rules.dart :: nextDelay @requires seconds >= 1
+example/rules.dart :: pageSize @ensures result >= 1 && result <= 100
+example/rules.dart :: pageSize @ensures wanted < 1 || wanted > 100 || result == wanted
+example/rules.dart :: stockAfterReservation @ensures requested <= available || result == available
+example/rules.dart :: stockAfterReservation @ensures requested > available || result + requested == available
+example/rules.dart :: stockAfterReservation @ensures result >= 0 && result <= available
+example/rules.dart :: stockAfterReservation @requires available >= 0 && requested >= 0
+example/workflows.dart :: Notes.optimisticSave @sequence showDraft -> await api.save
+example/workflows.dart :: Notes.remove @sequence await cache.evict
+example/workflows.dart :: Notes.save @sequence await api.save -> await cache.put -> notify

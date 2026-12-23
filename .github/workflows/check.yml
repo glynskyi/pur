@@ -21,6 +21,6 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed .
       - run: dart analyze --fatal-infos
       - run: dart test
-      - run: dart run pur --require-contracts example
+      - run: dart run pur --check-lock example
       - if: matrix.dependencies == 'upgrade'
         run: dart run tool/test_consumer.dart

@@ -44,7 +44,23 @@ int floorAtZero(int x) => x < 0 ? 0 : x;
     await run(cli, failure: 'No contract');
     source.writeAsStringSync(valid);
     await run(cli);
+    await run([...cli, '--check-lock'], failure: 'Run pur --write-lock first');
+    final lock = File('${root.path}/pur.lock');
+    lock.writeAsStringSync('unrelated contents');
+    await run([...cli, '--write-lock'], failure: 'regular Pur lock file');
+    if (lock.readAsStringSync() != 'unrelated contents') {
+      throw StateError('The CLI overwrote a file owned by another tool.');
+    }
+    lock.deleteSync();
     await run([...cli, '--write-lock']);
+    final baseline = lock.readAsStringSync();
+    source.writeAsStringSync('');
+    await run([...cli, '--write-lock'], failure: 'No contract');
+    source.writeAsStringSync(valid.replaceFirst('>= 0', '> 0'));
+    await run([...cli, '--write-lock'], failure: 'ensures_failed');
+    if (lock.readAsStringSync() != baseline) {
+      throw StateError('An empty or failing scan changed the baseline.');
+    }
     source.writeAsStringSync('\n$valid');
     await run([...cli, '--check-lock']);
     source.writeAsStringSync(valid.replaceFirst('>= 0', '>= -1'));

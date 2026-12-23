@@ -4,21 +4,21 @@
 
 `checkContracts` parses one Dart file using the analyzer. It reads marked
 documentation comment tokens on top-level functions, methods, getters and
-classes. A line starts with `/// @contract` followed by a directive and its
-arguments. Strings are ignored. Unknown directive names, misplaced markers
-and syntax errors in a marked file are diagnostics. A misspelled marker or
-a removed clause cannot be inferred. Review contract changes as you review
-test changes. `--require-contracts` guards against an entirely empty scan.
+classes. A line starts with a directive such as `/// @ensures`. The original
+`/// @contract ensures` spelling is equivalent. Strings and unrelated tags
+are ignored. Misplaced directives, common singular typos such as `@ensure`,
+unknown names after `@contract` and syntax errors in a marked file fail the
+check. Other misspellings can look like unrelated tags. Inspect `--list`
+when adding rules. Use `--check-lock` to protect existing ones.
 
 The checker assumes well-typed Dart and ordinary, unshadowed core and library
 names. It does not resolve types, imports, inheritance, aliases or overloaded
-operators. Run static analysis separately. Each check covers its declaration
-only. An override, wrapper, different event bucket or caller needs its own
-contract or tests.
+operators. Run static analysis separately. Unmarked callers, overrides and
+other event registrations need their own contracts or tests.
 
 ## Value rules
 
-- Use explicit `int` and `bool` input and return types. Inputs include named
+- Use explicit `int`, `bool` or same-file enum input and return types. Inputs include named
   parameters. Default values are irrelevant because all allowed input values
   are considered. `result` is reserved for postconditions.
 - Multiple `requires` clauses are conjoined. They must leave at least one
@@ -28,10 +28,23 @@ contract or tests.
   parentheses, unary `-` and `!`, `+`, `-`, multiplication by a constant,
   comparisons, `==`, `!=`, `&&`, `||` and `?:`. Use initialized eager final
   or const locals without shadowing. Branch with `if` and `else`.
-- Getters on an enum or an extension on that enum in the same file can
-  use `this`, `index`, named constants and `switch (this)` with simple
-  unguarded cases. Each member is checked. The index follows declaration
-  order. Test any mapping between wire values and enum members separately.
+- On an enum or an extension on that enum, use `this`, `index`, named
+  constants and switch expressions with unguarded members, `||` or `_`.
+  Qualify constants when two enums share a member name. All combinations of
+  finite inputs are considered, including the receiver. A property such as
+  `result.rank` can read an unambiguous same-file enum getter that has a
+  value contract and no preconditions.
+- For a same-file `int` enum getter, `@unique` rejects equal results from
+  different members. `@increasing` requires each value to exceed its
+  predecessor in declaration order. Neither accepts arguments or permits
+  `@requires`. Combine them with `@ensures` to enforce specific values.
+- A verified top-level function can call another non-generic top-level
+  function in the same file with at least one `@ensures`. Supply every
+  argument explicitly. Before evaluating the helper body, Pur checks
+  each precondition using the caller's current path. Failure produces
+  `requires_failed` at the call site. The caller uses the actual return
+  expressions. Each helper's own proof is checked independently. Recursive
+  calls, dynamic dispatch and arbitrary calls within clauses are unsupported.
 - The model assumes [Dart native integers](https://dart.dev/resources/language/number-representation).
   Each executable arithmetic operation must fit in a signed 64-bit integer.
   Contracts and the solver use `BigInt`. A JavaScript target needs separate
@@ -48,7 +61,8 @@ integer witnesses. A fractional projection that cannot be lifted to an integer
 assignment yields `inconclusive`. Only a contradiction discards a path.
 
 This is a deliberately incomplete solver. It limits input count to 32,
-boolean parameters to eight, expression evaluations to 30,000 per declaration,
+combined boolean and enum choices to 1,024, active function bodies to 32,
+expression evaluations to 30,000 per declaration including calls,
 and the sum of rows and candidate elimination pairs to 1,024 per step.
 If a limit is reached, extract a smaller rule. Unsupported reachable code
 and inconclusive results cause a failing check. No external prover runs.
@@ -59,7 +73,14 @@ These checks compare names and control flow in the syntax tree. They assume
 other calls return normally. They cannot verify arguments, data flow,
 hidden side effects, runtime dispatch or behavior inside another function.
 
-**`sequence`** projects each path onto the named calls, preserving repetition
+**`@awaits api.save, cache.put`** checks every matching invocation, including
+conditional calls, catches and cleanup. Each name must appear at least once.
+Each matching site must use a direct `await` in this function. Returning the
+future, passing it into `Future.wait` and awaiting inside a callback do not
+satisfy this rule. No path coverage or ordering is implied. Unreachable
+sites are still checked.
+
+**`@sequence`** projects each path onto the named calls, preserving repetition
 and whether each call has a direct `await`. Every normal exit must match the
 list exactly. An explicit throw may end a matching prefix. At least one
 syntactically normal exit is required. Both branches of every `if` are
@@ -72,16 +93,33 @@ and calls through a different receiver spelling cannot stand in for a
 named step. Loops, generators, try statements and switches are outside this
 check. An unlisted call can start concurrent work.
 
-**`on Type from call -> action`** requires an async method with one outer
+**`@on Type from call -> action`** requires an async method with one outer
 `try` and no `finally`. The try block must satisfy the sequence `await call`.
+It also accepts a single eager argument such as `return Success(await api.fetch())`.
 Name a typed catch before a catch-all. The checker inspects the first
 exact type-name match. It does not analyze subtype precedence. Every explicit
 handler path must end in the given `return Constructor(...)`,
 `throw Constructor(...)` or `rethrow`. A named call may be a factory,
-function or constructor. Type arguments and arguments are ignored. An
+function or constructor. Match the spelling, including a shorthand factory
+such as `return .failure`. Type arguments and payloads are ignored. An
 unrelated catch or a new exception from cleanup is outside the check.
 
-**`transformer Event policy`** expects a direct subclass of `Bloc` with a
+**`@emits Loading -> Ready`** collects the distinct sequences of direct
+`emit(State(...))` calls at normal exits. Use `|` for alternatives and `none`
+for the empty sequence. Both missing and extra alternatives fail. Both arms of
+an `if` count, even if a condition is constant. Return ends a path. An
+explicit throw or rethrow does not count as a normal exit.
+
+The supported error form is a single terminal `try` with one or more catches
+and no `finally`. Also declare `@emits catch Loading -> Failed` for the union
+of normal exits from those handlers. Each catch starts with the sequence from
+before the `try`. Inside the try block only the last statement can emit, as
+a direct call. Nested emissions and passing `emit` to another function are
+unsupported. Keep the combined set of active paths and exits within 256.
+The checker does not determine which errors actually occur, whether an
+emission throws or whether a state reaches a listener.
+
+**`@transformer Event policy`** expects a direct subclass of `Bloc` with a
 single block constructor, including a primary constructor body. It looks
 for exactly one direct `on<Event>` for the named simple event type, and a
 matching explicit transformer invocation from a directly imported
@@ -91,6 +129,14 @@ an inherited registration, detached work or cancellation of underlying I/O
 can affect actual scheduling.
 
 ## Tooling
+
+Run `dart run pur --list` to see the discovered contracts. `--write-lock`
+writes `pur.lock` in the working directory after a nonempty passing scan.
+`--check-lock` compares the same scope with the saved file, including
+relative paths, declaration names, directive text and duplicate counts.
+Line numbers and source order are ignored. Review the diff for intended
+edits, renames and removals. The builder checks files individually. Lock
+verification runs only from the CLI.
 
 ```dart
 import 'package:pur/pur.dart';
