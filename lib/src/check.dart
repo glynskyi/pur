@@ -4,6 +4,7 @@ import 'package:analyzer/dart/ast/token.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 
 import 'clause.dart';
+import 'collections.dart';
 import 'decisions.dart';
 import 'emissions.dart';
 import 'errors.dart';
@@ -237,6 +238,14 @@ final class _Checker(
       }
     }
     if (values.isEmpty) return;
+    if (returnsList(node)) {
+      try {
+        ListProof(node, name, parameters, body).check(values);
+      } on Problem catch (error) {
+        report(error);
+      }
+      return;
+    }
     proofs.add((decisions) {
       try {
         Proof(node, name, decisions).check(parameters, body, values);

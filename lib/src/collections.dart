@@ -1,0 +1,111 @@
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/visitor.dart';
+
+import 'clause.dart';
+import 'invocations.dart';
+
+part 'list_loop.dart';
+
+bool returnsList(AnnotatedNode node) {
+  final type = switch (node) {
+    MethodDeclaration(:final returnType) ||
+    FunctionDeclaration(:final returnType) => returnType,
+    _ => null,
+  };
+  return type is NamedType &&
+      type.name.lexeme == 'List' &&
+      type.importPrefix == null &&
+      type.question == null;
+}
+
+Expression? _directResult(FunctionBody body) => switch (body) {
+  ExpressionFunctionBody(:final expression) => expression,
+  BlockFunctionBody(
+    block: Block(statements: [ReturnStatement(:final expression)]),
+  ) =>
+    expression,
+  _ => null,
+};
+
+int? _literal(Expression? e) {
+  if (e is! IntegerLiteral ||
+      e.value == null ||
+      !RegExp(r'^[0-9][0-9_]*$').hasMatch(e.literal.lexeme)) {
+    return null;
+  }
+  final value = e.value!;
+  return value >= 0 ? value : null;
+}
+
+bool _named(Expression? e, String name) =>
+    e is SimpleIdentifier && e.name == name;
+
+/// Establish shape separately from the contents of the returned list.
+final class ListProof(
+  final AnnotatedNode node,
+  final String name,
+  final FormalParameterList? parameters,
+  final FunctionBody body,
+) {
+  late final _loop = _Loop.read(body);
+
+  void check(List<Clause> clauses) {
+    if (body.isAsynchronous || body.isGenerator) {
+      unsupported(body.offset, '$name: return a List synchronously.');
+    }
+    for (final clause in clauses) {
+      if (clause.kind != 'ensures') {
+        unsupported(clause.offset, '$name: expected a List postcondition.');
+      }
+      final condition = parseContractExpression(clause.text);
+      if (condition is! BinaryExpression || condition.operator.lexeme != '==') {
+        throw Problem(
+          clause.offset,
+          'invalid_contract',
+          '$name: expected a List equality.',
+        );
+      }
+      final left = condition.leftOperand, right = condition.rightOperand;
+      final expected = _literal(right);
+      if (left.toSource() == 'result.length' && expected != null) {
+        final count = _length();
+        if (count != expected) {
+          throw Problem(
+            clause.offset,
+            'ensures_failed',
+            '$name: expected $expected items, found $count.',
+          );
+        }
+      } else {
+        unsupported(clause.offset, '$name: unsupported List postcondition.');
+      }
+    }
+  }
+
+  int _length() {
+    final result = _directResult(body);
+    if (result == null) return _loop.length;
+    if (result is ListLiteral &&
+        result.elements.every((item) => item is Expression)) {
+      return result.elements.length;
+    }
+    if (invocationName(result) == 'List.generate') {
+      final args = switch (result) {
+        MethodInvocation(:final argumentList) ||
+        InstanceCreationExpression(
+          :final argumentList,
+        ) => argumentList.arguments,
+        _ => null,
+      };
+      if (args != null &&
+          args.length >= 2 &&
+          _literal(args.first.argumentExpression) != null) {
+        return _literal(args.first.argumentExpression)!;
+      }
+    }
+    unsupported(
+      result.offset,
+      '$name: use a plain list, List.generate or a counted loop.',
+    );
+  }
+}
