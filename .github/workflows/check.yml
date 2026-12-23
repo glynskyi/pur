@@ -33,6 +33,7 @@ jobs:
       - run: dart analyze --fatal-infos
       - run: dart test
       - run: dart run pur --check-lock example
+      - run: dart run example/regressions.dart
       - run: dart run pur --solver=z3 --check-lock example
       - run: dart run pur --solver=cvc5 --check-lock example
       - run: dart run example/solver.dart z3

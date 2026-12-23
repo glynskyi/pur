@@ -21,7 +21,12 @@ void main() {
       expect(report.issues, isEmpty);
       count += report.clauses;
     }
-    expect(count, 54);
+    expect(count, 59);
+  });
+
+  test('the retry link belongs to the mapped failure view', () {
+    expect(retryRoute(present(Failure('Offline'))), '/catalog/retry');
+    expect(retryRoute(present(Success(['Tea']))), isNull);
   });
 
   test('preserves repeated keys and represents empty groups', () {
@@ -40,6 +45,8 @@ void main() {
   test('keeps channel labels as well as the nested total', () {
     final start = DateTime.utc(2026, 1, 1);
     final end = DateTime.utc(2026, 1, 1, 23);
+    expect(channelOf(Online(start, 3)), Channel.web);
+    expect(channelOf(InStore(end, 4)), Channel.shop);
     final slots = hourly([Online(end, 3), InStore(start, 4), Online(end, 5)]);
     expect(slots, hasLength(24));
     expect(

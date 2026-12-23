@@ -144,6 +144,21 @@ List<Row> project(List<Item> items) => items.map((item) => Row(1, item.amount)).
     await run(build);
     stdout.writeln('A model-only edit invalidated the dependent total.');
 
+    final sales = File('example/collections.dart').readAsStringSync();
+    source.writeAsStringSync(sales);
+    await run([...cli, '--write-lock']);
+    await run(build);
+    final swapped = sales
+        .replaceFirst('whereType<Online>', 'whereType<Temporary>')
+        .replaceFirst('whereType<InStore>', 'whereType<Online>')
+        .replaceFirst('whereType<Temporary>', 'whereType<InStore>');
+    source.writeAsStringSync(swapped);
+    await run([...cli, '--check-lock'], failure: 'mapping_failed');
+    await run(build, failure: 'mapping_failed');
+    source.writeAsStringSync(sales);
+    await run(build);
+    stdout.writeln('Swapping two labels failed the CLI and the build.');
+
     if (Platform.environment['SMTLIB_REQUIRE_SOLVERS'] == '1') {
       const product = '''/// @requires a >= 0 && a <= 100 && b >= 0 && b <= 100
 /// @ensures result == a * b

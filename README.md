@@ -62,6 +62,7 @@ Put one directive per documentation line, above any annotations such as
 | The chart drops empty slots | `@ensures result.length == 8` | Number of output items |
 | The chart is shifted by one | `@ensures result[i].slot == i + 1` | The label of each item in a counted loop |
 | A report loses bookings | `@ensures result.sum(occupied) == input.sum(seats)` | Each input contributes its seat count once |
+| Revenue goes to the wrong channel | `@ensures case Online() => Revenue(channel: .web)` | The enum group selected for an input and the field stored in the output |
 | Two enum members share a wire code | `@unique` | Distinct integers across the entire enum |
 | A higher setting lowers the output | `@increasing` | Strictly increasing integer getter in declaration order |
 | A write completes too late | `@sequence await api.save -> await cache.put -> notify` | Order, count and explicit awaits on normal paths |
@@ -106,6 +107,35 @@ callbacks have no side effects. Keep tests for overflow, labels and
 upstream filtering. See [the collection rules](doc/collections.md) and
 [runnable code](example/collections.dart) for a report grouped first by
 hour and then by sales channel.
+
+### What if the grand total is right?
+
+A shop earns 40 online and 60 in store. Swapping the two categories
+still gives 100. Check the total and the label for each channel together.
+
+```dart
+/// @ensures result.sum(amount) == sales.sum(cents)
+/// @ensures case Online() => Revenue(channel: .web)
+/// @ensures case InStore() => Revenue(channel: .shop)
+List<Revenue> byChannel(List<Sale> sales) {
+  return Channel.values.map((channel) {
+    final group = switch (channel) {
+      .web => sales.whereType<Online>(),
+      .shop => sales.whereType<InStore>(),
+    };
+    return Revenue(channel, group.fold<int>(0, (n, sale) => n + sale.cents));
+  }).toList();
+}
+```
+
+The case pattern names the **stored field**. It works even when the
+constructor takes positional arguments. Pur checks the type selected
+by each arm and follows the current enum value into that field.
+
+Run `dart run example/regressions.dart` from a checkout after `dart pub get`.
+The [demo](example/regressions.dart) swaps the two groups in memory. The
+sum passes. With the case rules, Pur reports `expected Online under
+Channel.web, found it under Channel.shop`. No external solver is needed.
 
 ### Scalar value contracts
 
@@ -264,8 +294,20 @@ CatalogView present(Result<List<String>> result) => switch (result) {
 ```
 
 Dart checks exhaustiveness. Pur also catches a failure mapped to an empty
-catalog or a branch that discards the reason. This form of `@ensures` checks
-the syntax of one explicit arm. See [the full example](example/errors.dart) and the
+catalog or a branch that discards the reason. Follow the view through to
+the route that a user needs for recovery.
+
+```dart
+/// @ensures case RetryView() => '/catalog/retry'
+String? retryRoute(CatalogView view) {
+  if (view is RetryView) return '/catalog/retry';
+  return null;
+}
+```
+
+Changing the guard to `view is Products` fails the rule, even if the
+string stays the same. The rule covers the selected branch. Test the
+other view and the actual navigation separately. See [the full example](example/errors.dart) and the
 [repository guide](doc/repositories.md).
 
 ### BLoC
@@ -332,17 +374,18 @@ writes only cache reports. For a quick check of one file, use the CLI.
 A filtered build can leave other generators' invalidated outputs missing.
 Running `flutter build` by itself does not invoke this checker.
 
-## 24 examples
+## Examples
 
 | Examples | Cases |
 | --- | --- |
 | [Invoice](example/main.dart) | Coupon redemption |
 | [Business rules](example/rules.dart) | Stock reservation, page limits, team access, retry backoff, delivery estimates |
 | [Composition](example/composition.dart) | Credit checks across calls, alert severity escalation |
-| [Collections](example/collections.dart) | Printed quantities, seat totals, sales channels, hourly revenue |
+| [Collections](example/collections.dart) | Printed quantities, seat totals, enum labels, sales channels, hourly revenue |
+| [Detect regressions](example/regressions.dart) | Swap two groups and check the wrong view before offering retry |
 | [SMT solver](example/solver.dart) | Verify a line total and find an overcharged order |
 | [Workflows](example/workflows.dart) | Cache update, local deletion, optimistic save, cache-first stream |
-| [Repository errors](example/errors.dart) | Failure value, domain exception, rethrow, mapping a result to a view |
+| [Repository errors](example/errors.dart) | Failure value, domain exception, rethrow, mapping a result to a view and retry route |
 | [BLoC](example/events.dart) | Ordered cart writes, latest search wins, balance refresh and recovery |
 
 From a checkout run `dart pub get`, `dart run pur --require-contracts example`

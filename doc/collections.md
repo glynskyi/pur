@@ -97,6 +97,47 @@ of three seats makes the difference visible.
   no preconditions. Both methods must pass. See `hourly` and `byChannel`
   in [collections.dart](../example/collections.dart).
 
+## Check the category as well as the amount
+
+In [the sales example](../example/collections.dart) the same business
+decision appears in two places. One method classifies a sale. The other
+builds the report. An enum switch can handle every member and still put
+the money under the wrong label.
+
+```dart
+/// @ensures case Online() => .web
+/// @ensures case InStore() => .shop
+Channel channelOf(Sale sale) => switch (sale) {
+  Online() => Channel.web,
+  InStore() => .shop,
+};
+```
+
+On the grouped method, state which output field identifies the channel.
+
+```dart
+/// @ensures result.sum(amount) == sales.sum(cents)
+/// @ensures case Online() => Revenue(channel: .web)
+/// @ensures case InStore() => Revenue(channel: .shop)
+```
+
+Use the sealed family grouping described above. The total rule establishes
+that each declared variant contributes once, including repeated sales. Each
+case then relates one of those variants to one label. Pur checks both the
+`whereType` selection and the actual constructor argument for the final
+enum field. The latter must be the current iteration variable. A fixed
+label or a computed conversion fails the check.
+
+The output pattern names one field, regardless of the constructor's
+parameter order. Use either `.web` or `Channel.web`. Only named cases get
+label checks. Add a case for each category whose meaning matters. Empty
+groups may still be omitted by the supported `mapNotNull` form. These
+rules do not constrain display order, translation or which time period
+the caller chose.
+
+Try `dart run example/regressions.dart` in a checkout. It checks the
+same swap with and without the label clauses.
+
 ## Models and imports
 
 Use an explicit synchronous `List<T>` return type and named, typed fields.
@@ -141,7 +182,6 @@ arithmetic checker, it does not prove a bound on an unbounded fold.
 Test large inputs, exceptions, aliases, cancellation and upstream filters
 at their own boundaries.
 
-Swapping two channel labels can preserve the total. Keep a test with
-different amounts for every channel, including empty groups and repeated
+Keep a test with different amounts for every channel, including empty groups and repeated
 values. A report also needs independent tests for the correct date range,
 time zone and inclusion policy.

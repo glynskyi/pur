@@ -143,7 +143,7 @@ scopes for try blocks and generators below.
   that the returned future was awaited. A repository can still start
   detached work internally.
 
-### Mapping a switch arm
+### Mapping a type to a value
 
 `@ensures case Failure() => RetryView(reason)` is a structural check. Use a
 synchronous function returning a single switch expression. The rule selects
@@ -153,6 +153,24 @@ in the output pattern must be bound by the arm. The same argument matching
 rules apply, including `_`. Every branch of a conditional result must match
 the requested call. A missing arm, `null` alternative or substituted field
 fails. Other variants need their own clauses.
+
+For a string literal or an enum-style member, the result must match on
+every alternative of that arm. Pur compares literal values and accepts
+either `.web` or `Channel.web` for an explicit `Channel` or `Channel?`
+return type. It compares member names structurally. It does not evaluate
+getters, look up aliases or infer that two different names have the same
+value. Use unshadowed type names and check types with the Dart analyzer.
+
+For these two output forms, a method can also begin with
+`if (value is Type) return literal;` or directly return
+`value is Type ? literal : fallback`. The test must be positive, on the
+sole parameter, and use the exact type in the clause. The then branch
+must return directly. A different guard fails even when the same literal
+appears somewhere else. This leaves the fallback unconstrained.
+
+On [grouped totals](collections.md#check-the-category-as-well-as-the-amount)
+a case describes the named enum field of a summary for one selected variant.
+This additional check requires a verified partition on the same method.
 
 This checks the shape of the selected arm. It cannot establish that the arm
 is reachable, that cases are disjoint, or that a factory preserves its

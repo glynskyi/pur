@@ -62,3 +62,9 @@ CatalogView present(Result<List<String>> result) => switch (result) {
   Success(:final value) => Products(value),
   Failure(:final reason) => RetryView(reason),
 };
+
+/// @ensures case RetryView() => '/catalog/retry'
+String? retryRoute(CatalogView view) {
+  if (view is RetryView) return '/catalog/retry';
+  return null;
+}

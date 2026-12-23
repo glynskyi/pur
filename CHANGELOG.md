@@ -1,3 +1,12 @@
+## 0.6.0
+
+- Check group labels alongside totals. A rule such as
+  `@ensures case Online() => Revenue(channel: .web)` catches swapped groups
+  and a summary that stores a fixed label.
+- Check strings and enum members in `@ensures case`. Verify direct type
+  guards on a single input, including a retry route on a mapped view.
+- Add an executable regression demo in `example/regressions.dart`.
+
 ## 0.5.0
 
 - Check list lengths, labels such as `result[i].slot == i + 1`, and
@@ -35,7 +44,7 @@
 - Enforce direct awaits with `@awaits`, including in branches and error handlers. Support `return Success(await call())` and shorthand failure factories in `@on`.
 - Compare BLoC state sequences on normal and caught paths with `@emits`.
 
-## 0.1.0
+### Initial capabilities
 
 - Check preconditions and postconditions over native integers, booleans and same-file enum getters. Report counterexamples, inconsistent preconditions and potential overflow.
 - Check direct call sequences, explicit awaits, BLoC transformer registrations and typed repository error handlers.

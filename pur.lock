@@ -1,5 +1,9 @@
 # Pur contracts v1
+example/collections.dart :: byChannel @ensures case InStore() => Revenue(channel: .shop)
+example/collections.dart :: byChannel @ensures case Online() => Revenue(channel: .web)
 example/collections.dart :: byChannel @ensures result.sum(amount) == sales.sum(cents)
+example/collections.dart :: channelOf @ensures case InStore() => .shop
+example/collections.dart :: channelOf @ensures case Online() => .web
 example/collections.dart :: departures @ensures result.length == 8
 example/collections.dart :: departures @ensures result.sum(occupied) == input.sum(seats)
 example/collections.dart :: departures @ensures result[i].slot == i + 1
@@ -23,6 +27,7 @@ example/errors.dart :: Catalog.propagate @on TimeoutException from api.fetch -> 
 example/errors.dart :: Catalog.translate @on TimeoutException from api.fetch -> throw CatalogUnavailable
 example/errors.dart :: present @ensures case Failure() => RetryView(reason)
 example/errors.dart :: present @ensures case Success() => Products(value)
+example/errors.dart :: retryRoute @ensures case RetryView() => '/catalog/retry'
 example/events.dart :: BalanceBloc @transformer Refresh droppable
 example/events.dart :: BalanceBloc._refresh @awaits read
 example/events.dart :: BalanceBloc._refresh @emits Loading -> Loaded

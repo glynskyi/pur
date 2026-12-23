@@ -31,12 +31,21 @@ final class InStore(super.time, super.cents) extends Sale;
 
 enum Channel { web, shop }
 
+/// @ensures case Online() => .web
+/// @ensures case InStore() => .shop
+Channel channelOf(Sale sale) => switch (sale) {
+  Online() => Channel.web,
+  InStore() => .shop,
+};
+
 class const Revenue(final Channel channel, final int amount);
 class const Hour(final int hour, final List<Revenue> channels);
 
 /// One summary per channel. Empty groups contribute zero.
 ///
 /// @ensures result.sum(amount) == sales.sum(cents)
+/// @ensures case Online() => Revenue(channel: .web)
+/// @ensures case InStore() => Revenue(channel: .shop)
 List<Revenue> byChannel(List<Sale> sales) {
   return Channel.values.map((channel) {
     final group = switch (channel) {
