@@ -8,6 +8,7 @@ import 'invocations.dart';
 
 part 'list_loop.dart';
 part 'list_models.dart';
+part 'list_partition.dart';
 part 'list_sum.dart';
 
 bool returnsList(AnnotatedNode node) {

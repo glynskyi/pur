@@ -138,6 +138,11 @@ extension on ListProof {
   void _flat(Expression result, _Sum input, String field) {
     final materialize = _call(result, 'toList');
     final map = _call(materialize?.target, 'map');
+    final grouped = _call(result, 'mapNotNull');
+    if (grouped != null || (map != null && !_named(map.target, input.list))) {
+      _partition(grouped ?? map!, input, field);
+      return;
+    }
     if (map != null && _named(map.target, input.list)) {
       final cb = _callback(map, 1);
       final value = _amount(_returned(cb), field);
