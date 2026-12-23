@@ -6,6 +6,7 @@ import 'linear.dart';
 
 part 'expressions.dart';
 part 'enums.dart';
+part 'calls.dart';
 
 final _min = Linear.number(-(BigInt.one << 63));
 final _max = Linear.number((BigInt.one << 63) - BigInt.one);
@@ -37,13 +38,22 @@ final class _Path(final Map<String, Object> env, final List<Linear> facts) {
   }
 }
 
-final class Proof(final AnnotatedNode node, final String name) {
+final class _Context() {
+  final stack = <AnnotatedNode>{};
+  var budget = 30000;
+}
+
+final class Proof {
+  Proof(this.node, this.name) : _context = _Context();
+  Proof._child(this.node, this.name, this._context);
+  final AnnotatedNode node;
+  final String name;
+  final _Context _context;
   final _inputs = <String>[];
   final _ensures = <Clause, Expression>{};
   late final _enums = _EnumDomain(node);
   final _relations = <_Relation>[];
   late final String _resultType;
-  int _budget = 30000;
 
   void check(
     FormalParameterList? parameters,
@@ -114,23 +124,42 @@ final class Proof(final AnnotatedNode node, final String name) {
         '$name: pair requires with at least one ensures clause.',
       );
     }
-    switch (body) {
-      case ExpressionFunctionBody(:final expression):
-        for (final path in active) {
-          _checkReturn(path, expression);
-        }
-      case BlockFunctionBody(:final block):
-        for (final path in active) {
-          if (_run(block, path).isNotEmpty) {
+    for (final path in active) {
+      _checkResults(_execute(body, path));
+    }
+  }
+
+  // Body interpretation is shared by root proofs and calls. The caller
+  // receives actual return expressions, never an assumed postcondition.
+  List<_Value> _execute(FunctionBody body, _Path path) {
+    if (_context.stack.length >= 32 || !_context.stack.add(node)) {
+      unsupported(
+        body.offset,
+        '$name: recursive or deeply nested calls are unsupported.',
+      );
+    }
+    try {
+      if (body.isAsynchronous || body.isGenerator) {
+        unsupported(body.offset, 'Expected a synchronous function.');
+      }
+      switch (body) {
+        case ExpressionFunctionBody(:final expression):
+          return _eval(expression, path, null).toList();
+        case BlockFunctionBody(:final block):
+          final results = <_Value>[];
+          if (_run(block, path, results).isNotEmpty) {
             throw Problem(
               block.rightBracket.offset,
               'missing_return',
               '$name: a reachable path has no return value.',
             );
           }
-        }
-      default:
-        unsupported(body.offset, '$name: provide a function body.');
+          return results;
+        default:
+          unsupported(body.offset, '$name: provide a function body.');
+      }
+    } finally {
+      _context.stack.remove(node);
     }
   }
 
@@ -222,12 +251,14 @@ final class Proof(final AnnotatedNode node, final String name) {
   }
 
   // Return only paths that can reach the next statement.
-  List<_Path> _run(Statement statement, _Path path) {
+  List<_Path> _run(Statement statement, _Path path, List<_Value> results) {
     switch (statement) {
       case Block(:final statements):
         var paths = [path];
         for (final child in statements) {
-          paths = [for (final current in paths) ..._run(child, current)];
+          paths = [
+            for (final current in paths) ..._run(child, current, results),
+          ];
         }
         return [for (final p in paths) _Path(path.env, p.facts)];
       case IfStatement(caseClause: null):
@@ -236,7 +267,7 @@ final class Proof(final AnnotatedNode node, final String name) {
           final branch = _bool(value, statement.offset)
               ? statement.thenStatement
               : statement.elseStatement;
-          paths.addAll(branch == null ? [next] : _run(branch, next));
+          paths.addAll(branch == null ? [next] : _run(branch, next, results));
         }
         return paths;
       case VariableDeclarationStatement(:final variables)
@@ -264,7 +295,7 @@ final class Proof(final AnnotatedNode node, final String name) {
         }
         return paths;
       case ReturnStatement(expression: final expression?):
-        _checkReturn(path, expression);
+        results.addAll(_eval(expression, path, null));
         return [];
       default:
         unsupported(
@@ -274,13 +305,10 @@ final class Proof(final AnnotatedNode node, final String name) {
     }
   }
 
-  void _checkReturn(_Path path, Expression expression) {
-    for (final (next, result) in _eval(expression, path, null)) {
+  void _checkResults(List<_Value> results) {
+    for (final (next, result) in results) {
       if (!_hasType(result, _resultType)) {
-        unsupported(
-          expression.offset,
-          '$name: expected a $_resultType result.',
-        );
+        unsupported(node.offset, '$name: expected a $_resultType result.');
       }
       for (final relation in _relations) {
         relation.record(

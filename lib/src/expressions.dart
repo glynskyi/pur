@@ -4,7 +4,7 @@ extension on Proof {
   // A clause denotes mathematical integers. A program expression must also
   // stay within the signed native range at *every* arithmetic operation.
   Iterable<_Value> _eval(Expression e, _Path path, Clause? spec) sync* {
-    if (--_budget < 0) {
+    if (--_context.budget < 0) {
       throw const Inconclusive('Too many paths. Split the calculation.');
     }
     final offset = spec?.offset ?? e.offset;
@@ -30,21 +30,21 @@ extension on Proof {
           yield (path, value);
           return;
         }
+        if (path.env['this'] case final _EnumValue receiver) {
+          yield (path, _property(receiver, key, offset));
+          return;
+        }
         unsupported(offset, '$name: unknown input or local "$key".');
       case PrefixedIdentifier(:final prefix, :final identifier)
           when path.env[prefix.name] is _EnumValue:
         final receiver = path.env[prefix.name] as _EnumValue;
-        yield (path, _enums.property(receiver, identifier.name, offset));
+        yield (path, _property(receiver, identifier.name, offset));
         return;
       case PropertyAccess(target: ThisExpression(), :final propertyName)
           when path.env['this'] is _EnumValue:
         yield (
           path,
-          _enums.property(
-            path.env['this'] as _EnumValue,
-            propertyName.name,
-            offset,
-          ),
+          _property(path.env['this'] as _EnumValue, propertyName.name, offset),
         );
         return;
       case DotShorthandPropertyAccess() || PrefixedIdentifier():
@@ -66,6 +66,9 @@ extension on Proof {
             spec,
           );
         }
+        return;
+      case MethodInvocation() when spec == null:
+        yield* _call(e, path);
         return;
       case PrefixExpression():
         for (final (next, value) in _eval(e.operand, path, spec)) {

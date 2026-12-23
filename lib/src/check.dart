@@ -16,7 +16,7 @@ import 'transformer.dart';
 /// The analyzer parses a single file. Run `dart analyze` separately for type
 /// checking. [path] is used for diagnostics and need not exist on disk.
 ContractReport checkContracts(String source, {String path = 'input.dart'}) {
-  if (!_marker.hasMatch(source)) return ContractReport(0, []);
+  if (!contractMarker.hasMatch(source)) return ContractReport(0, []);
   final parsed = parseString(
     content: source,
     path: path,
@@ -75,21 +75,6 @@ ContractReport checkContracts(String source, {String path = 'input.dart'}) {
         : a.line.compareTo(b.line),
   );
   return ContractReport(count, issues, contracts: contracts);
-}
-
-final _marker = RegExp(
-  r'//[/]?[ \t]*@(contract|requires?|ensures?|sequence|on|transformer|unique|increasing)\b',
-);
-final _old = RegExp(r'^(\S+)\s*(.*)$');
-
-Clause? readClause(Token token) {
-  final match = _marker.matchAsPrefix(token.lexeme);
-  if (match == null) return null;
-  final kind = match[1]!;
-  final tail = token.lexeme.substring(match.end).trim();
-  if (kind != 'contract') return Clause(token.offset, kind, tail);
-  final legacy = _old.firstMatch(tail);
-  return Clause(token.offset, legacy?[1] ?? '', legacy?[2] ?? '');
 }
 
 String _scope(AnnotatedNode node) {

@@ -35,11 +35,6 @@ final class _EnumDomain(final AnnotatedNode node) {
   Linear index(_EnumValue member) =>
       Linear.number(BigInt.from(values[member.type]!.indexOf(member)));
 
-  Object property(_EnumValue member, String name, int offset) {
-    if (name == 'index') return index(member);
-    unsupported(offset, 'Unknown enum property ${member.type}.$name.');
-  }
-
   _EnumValue constant(Expression e, int offset) {
     final source = e.toSource();
     final candidates = [
