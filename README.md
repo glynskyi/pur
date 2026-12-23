@@ -140,8 +140,8 @@ a failed check, 64 means invalid options and 66 means an input error.
 If you already use code generation, adding the dev dependency enables the
 builder in dependent packages. Run your usual `dart run build_runner build`
 or `watch`. The builder checks `lib/` except common generated suffixes and
-writes only cache reports. For a targeted build use
-`dart run build_runner build --build-filter="lib/**.contracts.json"`.
+writes only cache reports. For a quick check of one file, use the CLI.
+A filtered build can leave other generators' invalidated outputs missing.
 Running `flutter build` by itself does not invoke this checker.
 
 ## 14 examples
