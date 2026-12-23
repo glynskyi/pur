@@ -3,3 +3,6 @@ library;
 
 export 'src/check.dart' show checkContracts;
 export 'src/report.dart';
+export 'src/verifier.dart' show PurSolver, PurVerifier;
+
+export 'package:smtlib/smtlib.dart' show SmtException;

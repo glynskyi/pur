@@ -73,12 +73,16 @@ extension on Proof {
     final child = Proof._child(callee, target, _context)
       .._inputs.addAll(params.map((p) => p.name!.lexeme));
     for (final (caller, bindings) in states) {
-      final frame = _Path(bindings, caller.facts);
+      final frame = _Path(bindings, caller.facts, _context.decisions);
       for (final condition in rules.where((c) => c.kind == 'requires')) {
         final expression = child._parse(condition);
         for (final (witness, ok) in child._eval(expression, frame, condition)) {
           if (!child._bool(ok, condition.offset)) {
-            final atCaller = _Path(caller.env, witness.facts).describe(_inputs);
+            final atCaller = _Path(
+              caller.env,
+              witness.facts,
+              _context.decisions,
+            ).describe(_inputs);
             throw Problem(
               call.offset,
               'requires_failed',
@@ -95,7 +99,7 @@ extension on Proof {
         if (!_hasType(value, callee.returnType?.toSource() ?? '')) {
           unsupported(call.offset, 'Unexpected return type from $target.');
         }
-        yield (_Path(caller.env, returned.facts), value);
+        yield (_Path(caller.env, returned.facts, _context.decisions), value);
       }
     }
   }
@@ -132,7 +136,11 @@ extension on Proof {
       unsupported(offset, '$key needs an unconditional value contract.');
     }
     final child = Proof._child(getter, key, _context).._inputs.add('this');
-    final frame = _Path({'this': member, 'index': _enums.index(member)}, []);
+    final frame = _Path(
+      {'this': member, 'index': _enums.index(member)},
+      [],
+      _context.decisions,
+    );
     final results = child._execute(getter.body, frame);
     if (results.length != 1 ||
         !_hasType(results.single.$2, getter.returnType?.toSource() ?? '')) {

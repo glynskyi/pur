@@ -4,6 +4,7 @@ import 'package:analyzer/dart/ast/token.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 
 import 'clause.dart';
+import 'decisions.dart';
 import 'emissions.dart';
 import 'errors.dart';
 import 'linear.dart';
@@ -17,7 +18,24 @@ import 'transformer.dart';
 /// The analyzer parses a single file. Run `dart analyze` separately for type
 /// checking. [path] is used for diagnostics and need not exist on disk.
 ContractReport checkContracts(String source, {String path = 'input.dart'}) {
-  if (!contractMarker.hasMatch(source)) return ContractReport(0, []);
+  final input = prepareChecks(source, path);
+  for (final verify in input.proofs) {
+    verify(const BuiltinDecisions());
+  }
+  return input.finish();
+}
+
+typedef Verification = void Function(Decisions);
+
+final class PreparedChecks(
+  final List<Verification> proofs,
+  final ContractReport Function() finish,
+);
+
+PreparedChecks prepareChecks(String source, String path) {
+  final proofs = <Verification>[];
+  PreparedChecks empty() => PreparedChecks(proofs, () => ContractReport(0, []));
+  if (!contractMarker.hasMatch(source)) return empty();
   final parsed = parseString(
     content: source,
     path: path,
@@ -53,13 +71,13 @@ ContractReport checkContracts(String source, {String path = 'input.dart'}) {
   }
   final count = clauses.length;
   final contracts = <String>[];
-  if (count == 0) return ContractReport(0, []);
+  if (count == 0) return empty();
   if (parsed.errors.isNotEmpty) {
     for (final error in parsed.errors) {
       report(Problem(error.offset, 'syntax', error.message));
     }
   } else {
-    parsed.unit.accept(_Checker(clauses, contracts, report));
+    parsed.unit.accept(_Checker(clauses, contracts, report, proofs));
     for (final clause in clauses.values) {
       report(
         Problem(
@@ -70,12 +88,14 @@ ContractReport checkContracts(String source, {String path = 'input.dart'}) {
       );
     }
   }
-  issues.sort(
-    (a, b) => a.line == b.line
-        ? a.column.compareTo(b.column)
-        : a.line.compareTo(b.line),
-  );
-  return ContractReport(count, issues, contracts: contracts);
+  return PreparedChecks(proofs, () {
+    issues.sort(
+      (a, b) => a.line == b.line
+          ? a.column.compareTo(b.column)
+          : a.line.compareTo(b.line),
+    );
+    return ContractReport(count, issues, contracts: contracts);
+  });
 }
 
 String _scope(AnnotatedNode node) {
@@ -97,6 +117,7 @@ final class _Checker(
   final Map<int, Clause> pending,
   final List<String> contracts,
   final void Function(Problem) report,
+  final List<Verification> proofs,
 ) extends RecursiveAstVisitor<void> {
   Iterable<Clause> _rules(AnnotatedNode node, String name) sync* {
     for (final token in node.documentationComment?.tokens ?? <Token>[]) {
@@ -193,14 +214,20 @@ final class _Checker(
       }
     }
     if (values.isEmpty) return;
-    try {
-      Proof(node, name).check(parameters, body, values);
-    } on Problem catch (error) {
-      report(error);
-    } on Inconclusive catch (error) {
-      report(
-        Problem(values.first.offset, 'inconclusive', '$name: ${error.reason}'),
-      );
-    }
+    proofs.add((decisions) {
+      try {
+        Proof(node, name, decisions).check(parameters, body, values);
+      } on Problem catch (error) {
+        report(error);
+      } on Inconclusive catch (error) {
+        report(
+          Problem(
+            values.first.offset,
+            'inconclusive',
+            '$name: ${error.reason}',
+          ),
+        );
+      }
+    });
   }
 }

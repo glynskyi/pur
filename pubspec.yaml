@@ -1,6 +1,6 @@
 name: pur
 description: Static verification for Dart and Flutter. Check code contracts, awaited call order and BLoC event transformers from doc comments with a CLI or build_runner.
-version: 0.2.0
+version: 0.3.0
 repository: https://github.com/glynskyi/pur
 issue_tracker: https://github.com/glynskyi/pur/issues
 
@@ -11,6 +11,7 @@ dependencies:
   analyzer: '>=13.3.0 <15.0.0'
   build: '>=4.0.11 <6.0.0'
   path: ^1.9.0
+  smtlib: ^0.1.0
 
 dev_dependencies:
   bloc: ^9.2.0

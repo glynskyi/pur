@@ -7,6 +7,8 @@ import 'package:path/path.dart' as p;
 const _usage = '''
 Usage: dart run pur [options] [files or directories...]
 Scans lib/ by default. Directories are searched recursively.
+  --solver=NAME      builtin (default), z3, cvc5 or auto
+  --timeout-ms=N     Deadline per external query (default 5000)
   --json             Print a machine-readable report
   --list             Include the contracts found by the scan
   --write-lock       Save passing contracts to pur.lock
@@ -15,7 +17,7 @@ Scans lib/ by default. Directories are searched recursively.
   -h, --help         Print this help
 ''';
 
-void main(List<String> args) {
+Future<void> main(List<String> args) async {
   if (args.contains('--help') || args.contains('-h')) {
     stdout.write(_usage);
     return;
@@ -28,7 +30,29 @@ void main(List<String> args) {
     exitCode = 64;
     return;
   }
+  PurSolver? solver;
+  int? timeoutMs;
   for (final arg in args) {
+    if (arg.startsWith('--solver=')) {
+      final value = arg.substring('--solver='.length);
+      if (solver != null || !PurSolver.values.any((s) => s.name == value)) {
+        stderr.writeln('Choose one --solver=builtin|z3|cvc5|auto.');
+        exitCode = 64;
+        return;
+      }
+      solver = PurSolver.values.byName(value);
+      continue;
+    }
+    if (arg.startsWith('--timeout-ms=')) {
+      final value = int.tryParse(arg.substring('--timeout-ms='.length));
+      if (timeoutMs != null || value == null || value < 1 || value > 3600000) {
+        stderr.writeln('Choose one --timeout-ms value from 1 to 3600000.');
+        exitCode = 64;
+        return;
+      }
+      timeoutMs = value;
+      continue;
+    }
     if (const {
       '--json',
       '--require-contracts',
@@ -45,8 +69,10 @@ void main(List<String> args) {
     }
     paths.add(arg);
   }
+  PurVerifier? verifier;
+  final files = <String>{};
+  var clauses = 0;
   try {
-    final files = <String>{};
     for (final path in paths.isEmpty ? ['lib'] : paths) {
       if (File(path).existsSync() && path.endsWith('.dart')) {
         files.add(p.normalize(p.absolute(path)));
@@ -58,9 +84,12 @@ void main(List<String> args) {
     }
     final issues = <ContractIssue>[];
     final contracts = <String>[];
-    var clauses = 0;
+    verifier = await PurVerifier.start(
+      solver: solver ?? PurSolver.builtin,
+      timeout: Duration(milliseconds: timeoutMs ?? 5000),
+    );
     for (final path in files.toList()..sort()) {
-      final report = checkContracts(
+      final report = await verifier.check(
         File(path).readAsStringSync(),
         path: p.relative(path),
       );
@@ -83,11 +112,18 @@ void main(List<String> args) {
           'files': files.length,
           'clauses': clauses,
           'passed': exitCode == 0,
+          'solver': verifier.solver.name,
+          'queries': verifier.queries,
           if (args.contains('--list')) 'contracts': contracts,
           'issues': issues,
         }),
       );
     } else {
+      if (solver != null) {
+        stdout.writeln(
+          'Solver: ${verifier.solver.name}, ${verifier.queries} external queries.',
+        );
+      }
       if (args.contains('--list')) contracts.forEach(stdout.writeln);
       issues.forEach(stderr.writeln);
       if (empty) stderr.writeln('No contract clauses found.');
@@ -95,9 +131,34 @@ void main(List<String> args) {
         '$clauses clauses in ${files.length} Dart files, ${issues.length} issues.',
       );
     }
+  } on SmtException catch (error) {
+    exitCode = 1;
+    final issue = ContractIssue(
+      path: 'solver',
+      line: 1,
+      column: 1,
+      code: 'solver_error',
+      message: error.message,
+    );
+    if (args.contains('--json')) {
+      stdout.writeln(
+        jsonEncode({
+          'files': files.length,
+          'clauses': clauses,
+          'solver': (verifier?.solver ?? solver)?.name,
+          'queries': verifier?.queries ?? 0,
+          'passed': false,
+          'issues': [issue],
+        }),
+      );
+    } else {
+      stderr.writeln(issue);
+    }
   } on FileSystemException catch (error) {
     stderr.writeln(error);
     exitCode = 66;
+  } finally {
+    await verifier?.close();
   }
 }
 

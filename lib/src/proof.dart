@@ -2,6 +2,7 @@ import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 
 import 'clause.dart';
+import 'decisions.dart';
 import 'linear.dart';
 
 part 'expressions.dart';
@@ -16,16 +17,21 @@ typedef _EnumValue = ({String type, String name});
 
 // A path contains symbolic int values and concrete bool/enum values.
 // A split only keeps paths with a witness. Losing precision fails the check.
-final class _Path(final Map<String, Object> env, final List<Linear> facts) {
-  _Path bind(String name, Object value) => _Path({...env, name: value}, facts);
+final class _Path(
+  final Map<String, Object> env,
+  final List<Linear> facts,
+  final Decisions decisions,
+) {
+  _Path bind(String name, Object value) =>
+      _Path({...env, name: value}, facts, decisions);
 
   _Path? assuming(Linear constraint) {
     final next = [...facts, constraint];
-    return solve(next) == null ? null : _Path(env, next);
+    return decisions.decide(next) == null ? null : _Path(env, next, decisions);
   }
 
   String describe(Iterable<String> inputs, [Object? result]) {
-    final model = solve(facts)!;
+    final model = decisions.decide(facts)!;
     String display(Object value) => switch (value) {
       Linear() => value.evaluate(model).toString(),
       _EnumValue(:final type, :final name) => '$type.$name',
@@ -38,13 +44,14 @@ final class _Path(final Map<String, Object> env, final List<Linear> facts) {
   }
 }
 
-final class _Context() {
+final class _Context(final Decisions decisions) {
   final stack = <AnnotatedNode>{};
   var budget = 30000;
 }
 
 final class Proof {
-  Proof(this.node, this.name) : _context = _Context();
+  Proof(this.node, this.name, Decisions decisions)
+    : _context = _Context(decisions);
   Proof._child(this.node, this.name, this._context);
   final AnnotatedNode node;
   final String name;
@@ -203,7 +210,7 @@ final class Proof {
       }
     }
     if (_inputs.length > 32) throw const Inconclusive('Too many inputs.');
-    var paths = [_Path(base, facts)];
+    var paths = [_Path(base, facts, _context.decisions)];
     for (final entry in choices.entries) {
       if (entry.value.isEmpty || paths.length * entry.value.length > 1024) {
         throw const Inconclusive(
@@ -260,7 +267,9 @@ final class Proof {
             for (final current in paths) ..._run(child, current, results),
           ];
         }
-        return [for (final p in paths) _Path(path.env, p.facts)];
+        return [
+          for (final p in paths) _Path(path.env, p.facts, _context.decisions),
+        ];
       case IfStatement(caseClause: null):
         final paths = <_Path>[];
         for (final (next, value) in _eval(statement.expression, path, null)) {
@@ -316,11 +325,15 @@ final class Proof {
           (result as Linear).constant,
         );
       }
-      final visible = _Path({
-        for (final key in {..._inputs, if (_enums.receiver != null) 'index'})
-          if (next.env.containsKey(key)) key: next.env[key]!,
-        'result': result,
-      }, next.facts);
+      final visible = _Path(
+        {
+          for (final key in {..._inputs, if (_enums.receiver != null) 'index'})
+            if (next.env.containsKey(key)) key: next.env[key]!,
+          'result': result,
+        },
+        next.facts,
+        _context.decisions,
+      );
       for (final entry in _ensures.entries) {
         for (final (witness, value) in _eval(entry.value, visible, entry.key)) {
           if (!_bool(value, entry.key.offset)) {
