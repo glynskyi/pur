@@ -109,6 +109,106 @@ void main() {
     expect(report.issues[0].message, contains('Separate'));
   });
 
+  group('request numbers', () {
+    const field = 'int _version = 0;';
+    const start = 'final id = ++_version;';
+    const guard = 'if (id != _version) return;';
+    const publish = 'if (_version == id) emit(value);';
+    const load = 'final value = await api.read();';
+    const guarded = '$start $load $guard emit(value);';
+
+    ContractReport check(String body, [String members = field]) =>
+        _inline(body, members: members);
+
+    test('a skip before the increment leaves the pending request current', () {
+      expect(check('if (!ready) return; $guarded').issues, isEmpty);
+      expect(_codes(check('$start if (!ready) return; $load $publish')), [
+        'cancelled_request',
+      ]);
+    });
+
+    test('both outcomes need a guard, including thrown errors', () {
+      const prefix = '$start try { $load $publish } catch (error) {';
+      expect(check('$prefix $guard emit(0); }').issues, isEmpty);
+      expect(_codes(check('$prefix emit(0); }')), ['stale_emit']);
+      expect(_codes(check('$prefix $guard emit(await fallback()); }')), [
+        'stale_emit',
+      ]);
+    });
+
+    test('path joins and a second suspension lose freshness', () {
+      for (final suffix in [
+        '$guard await more(); emit(value);',
+        'if (id == _version) { log(value); } emit(value);',
+        'if (id == _version) return; emit(value);',
+        'if (id != _version) emit(value);',
+        'if (ready) { $guard } emit(value);',
+        'if (id == _version) { emit(value); } else { emit(0); }',
+        'try { $guard await more(); } catch (_) { return; } emit(value);',
+      ]) {
+        expect(_codes(check('$start $load $suffix')), [
+          'stale_emit',
+        ], reason: suffix);
+      }
+      expect(
+        check('$start $load $guard await more(); $publish').issues,
+        isEmpty,
+      );
+    });
+
+    test('a single counter protects separate registrations', () {
+      ContractReport both(String tick) => _bloc(
+        '''
+        on<Read>((e,emit) async { $guarded }$_restart);
+        on<Tick>(_tick);
+      ''',
+        contract: 'latest(Read, Tick)',
+        members:
+            '''
+        $field
+        int _other = 0;
+        Future<void> _tick(Tick e, Emitter<int> emit) async { $tick }
+      ''',
+      );
+      expect(both('if (!ready) return; $guarded').issues, isEmpty);
+      expect(
+        _codes(both(guarded.replaceAll('_version', '_other'))),
+        contains('unsupported'),
+      );
+      expect(_codes(both(_read)), contains('stale_emit'));
+    });
+
+    test(
+      'rejects resets, shadowing, late, per-call and shared static counters',
+      () {
+        for (final members in [
+          '',
+          'static $field',
+          'late $field',
+          'num _version = 0;',
+          '$field void clear() { _version = 0; }',
+          '$field void begin() { ++_version; }',
+        ]) {
+          expect(check(guarded, members).passed, isFalse, reason: members);
+        }
+        for (final body in [
+          '$field $guarded',
+          'await init(); $guarded',
+          '$start $load _version = id; $publish',
+          '$start $load { final id = _version; $publish }',
+          '$start $load { final _version = id; $publish }',
+          '$start try { $load $publish } catch (id) { $guard emit(0); }',
+          'late $guarded',
+          guarded.replaceAll('++_version', '_version'),
+          guarded.replaceAll('++_version', '_version++'),
+          guarded.replaceAll('final id', 'var id'),
+          guarded.replaceAll('final id', 'dynamic id'),
+        ]) {
+          expect(check(body).passed, isFalse, reason: body);
+        }
+      },
+    );
+  });
   for (final body in [
     'emit(1);',
     'await read();',
@@ -126,6 +226,22 @@ void main() {
       expect(_codes(_inline(body, policy: _restart)), contains('unsupported'));
     });
   }
+
+  test('local declarations cannot impersonate an imported policy or handler', () {
+    const call = 'on<Read>((e,emit) async { $_read }$_restart);';
+    for (final report in [
+      _bloc(call, members: 'Object restartable() => fake;'),
+      _bloc('final restartable = concurrent; $call'),
+      _bloc(call, imports: '$_import\nObject restartable() => fake;'),
+      _bloc(
+        'final _handler = other; on<Read>(_handler$_restart);',
+        members:
+            'Future<void> _handler(Read e, Emitter<int> emit) async { $_read }',
+      ),
+    ]) {
+      expect(_codes(report), ['unsupported']);
+    }
+  });
 
   test('the policy must be explicit, known and imported when supplied', () {
     const call = 'on<Read>((e,emit) async { $_read }$_restart);';

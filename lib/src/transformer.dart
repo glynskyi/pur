@@ -5,6 +5,7 @@ import 'clause.dart';
 import 'invocations.dart';
 
 part 'latest.dart';
+part 'request_number.dart';
 
 final _policy = RegExp(
   r'^([a-zA-Z_$][\w$]*)\s+(sequential|restartable|droppable|concurrent)$',

@@ -31,6 +31,7 @@ void checkLatest(
       'List each event only once.',
     );
   }
+  final requests = _Requests(node);
   for (final event in events) {
     final call = _registration(node, clause, event);
     final policy = _transformer(call);
@@ -54,16 +55,76 @@ void checkLatest(
     }
     final restarts =
         policy is MethodInvocation && policy.methodName.name == 'restartable';
-    for (final handler in _handlers(node, args.first.argumentExpression)) {
+    final names = {
+      'on',
+      if (policy is MethodInvocation)
+        policy.target?.toSource() ?? policy.methodName.name,
+    };
+    final members = <String>{};
+    final handlers = _handlers(
+      node,
+      args.first.argumentExpression,
+      members,
+    ).toSet();
+    node.root.accept(_Bindings(node, names, members));
+    for (final handler in handlers) {
       _LatestFlow(
         'on<$event>',
         handler.emitter,
         restarts,
         events.length > 1,
+        restarts && events.length == 1 ? null : requests.find(handler.body),
         report,
       ).check(handler.body);
     }
   }
+  requests.check();
+}
+
+/// A matching import alone is insufficient if a declaration in this unit
+/// hides the policy, its import prefix or Bloc.on.
+final class _Bindings(
+  final ClassDeclaration bloc,
+  final Set<String> names,
+  final Set<String> members,
+) extends RecursiveAstVisitor<void> {
+  void _check(String? name, AstNode node) {
+    if (names.contains(name) ||
+        node is! MethodDeclaration && members.contains(name)) {
+      unsupported(
+        node.offset,
+        'Cannot verify a registration with a local declaration of $name.',
+      );
+    }
+  }
+
+  @override
+  void visitClassDeclaration(ClassDeclaration node) {
+    if (node == bloc) super.visitClassDeclaration(node);
+  }
+
+  @override
+  void visitMethodDeclaration(MethodDeclaration node) =>
+      _check(node.name.lexeme, node);
+
+  @override
+  void visitFunctionDeclaration(FunctionDeclaration node) =>
+      _check(node.name.lexeme, node);
+
+  @override
+  void visitVariableDeclaration(VariableDeclaration node) =>
+      _check(node.name.lexeme, node);
+
+  @override
+  void visitFormalParameterList(FormalParameterList node) {
+    for (final p in node.parameters) {
+      _check(p.name?.lexeme, p);
+    }
+  }
+
+  @override
+  void visitDeclaredVariablePattern(DeclaredVariablePattern node) =>
+      _check(node.name.lexeme, node);
 }
 
 typedef _Handler = ({String emitter, FunctionBody body});
@@ -89,8 +150,13 @@ _Handler _handler(
 
 /// Follow one returned future, including the common sealed-event dispatcher.
 /// The emitter must be forwarded unchanged and in the last position.
-Iterable<_Handler> _handlers(ClassDeclaration node, Expression callback) sync* {
+Iterable<_Handler> _handlers(
+  ClassDeclaration node,
+  Expression callback,
+  Set<String> members,
+) sync* {
   _Handler member(SimpleIdentifier id, int arity) {
+    members.add(id.name);
     final method = node.body.members
         .whereType<MethodDeclaration>()
         .where(
@@ -163,16 +229,18 @@ Iterable<_Handler> _handlers(ClassDeclaration node, Expression callback) sync* {
 
 /// One isolate runs synchronously up to an await. Any suspension allows
 /// another request to overtake this one, even inside a fallback or catch.
-enum _Step { idle, emitted, suspended }
+enum _Step { idle, active, current, stale }
 
 final class _LatestFlow(
   final String scope,
   final String emitter,
   final bool restarts,
   final bool multiple,
+  final _Request? request,
   final void Function(Problem) report,
 ) {
   var _awaits = 0;
+  bool _started = false;
   bool _publishes = false;
 
   void check(FunctionBody body) {
@@ -183,6 +251,9 @@ final class _LatestFlow(
       _ => unsupported(body.offset, 'Provide a concrete request handler.'),
     };
     _exit(body.endToken.offset, paths);
+    if (request case final id?) {
+      _onlyUses(body, id.local, id.localUses);
+    }
     if (!_publishes) {
       unsupported(
         body.offset,
@@ -192,11 +263,14 @@ final class _LatestFlow(
   }
 
   void _exit(int offset, Set<_Step> paths) {
-    if (restarts && paths.contains(_Step.idle)) {
+    if (paths.contains(_Step.idle) && (restarts || _started)) {
+      final reason = restarts
+          ? 'restartable() cancels the pending handler'
+          : 'incrementing the request number invalidates pending responses';
       throw Problem(
         offset,
         'cancelled_request',
-        '$scope: restartable() cancels the pending handler before this path exits without awaiting or emitting. Filter skipped events before dispatch or use a shared request number.',
+        '$scope: $reason before this path exits without awaiting or emitting. Filter skipped events before dispatch or before incrementing a shared request number.',
       );
     }
   }
@@ -211,12 +285,20 @@ final class _LatestFlow(
         return paths;
       case IfStatement(caseClause: null):
         statement.expression.accept(_Plain(emitter));
+        final matches = _started
+            ? request?.matches(statement.expression)
+            : null;
+        final yes = <_Step>{}, no = <_Step>{};
+        for (final step in paths) {
+          if (matches == null || matches == (step != _Step.stale)) {
+            yes.add(step);
+          }
+          if (matches == null || matches != (step != _Step.stale)) no.add(step);
+        }
+        final other = statement.elseStatement;
         return {
-          ..._run(statement.thenStatement, paths),
-          ...switch (statement.elseStatement) {
-            final other? => _run(other, paths),
-            null => paths,
-          },
+          ..._run(statement.thenStatement, yes),
+          ...other == null ? no : _run(other, no),
         };
       case TryStatement(finallyBlock: null):
         final before = _awaits;
@@ -224,8 +306,8 @@ final class _LatestFlow(
         // A synchronous error may also reach catch. This is an exceptional
         // exit, not an ordinary event skipped before any work.
         final failures = {
-          for (final step in paths) step == _Step.idle ? _Step.emitted : step,
-          if (_awaits > before) _Step.suspended,
+          for (final step in paths) step == _Step.idle ? _Step.active : step,
+          if (_awaits > before) ..._resume(paths),
         };
         return {
           ...success,
@@ -239,6 +321,9 @@ final class _LatestFlow(
         );
         return {};
       case VariableDeclarationStatement():
+        if (statement == request?.declaration) {
+          _started = true;
+        }
         for (final variable in statement.variables.variables) {
           if (variable.initializer case final e?) {
             paths = _value(e, paths);
@@ -264,9 +349,10 @@ final class _LatestFlow(
         e.methodName.name == emitter &&
         e.argumentList.arguments.length == 1) {
       paths = _value(e.argumentList.arguments.single.argumentExpression, paths);
-      if (paths.contains(_Step.suspended)) {
+      _requireStart(e);
+      if (paths.contains(_Step.stale) || paths.contains(_Step.current)) {
         _publishes = true;
-        if (!restarts || multiple) {
+        if ((!restarts || multiple) && paths.contains(_Step.stale)) {
           final hint = multiple
               ? 'Separate on<T> registrations do not cancel each other. Use one shared request number.'
               : 'Use restartable() or check the request number after the last await.';
@@ -279,16 +365,33 @@ final class _LatestFlow(
           );
         }
       }
-      return {for (final p in paths) p == _Step.idle ? _Step.emitted : p};
+      return {for (final p in paths) p == _Step.idle ? _Step.active : p};
     }
     return _value(e, paths);
   }
+
+  void _requireStart(Expression e) {
+    if (request != null && !_started) {
+      unsupported(
+        e.offset,
+        'Increment the request number before the first await or emission.',
+      );
+    }
+  }
+
+  // A stale request can never become current again. A currently valid
+  // request must recheck its number after every suspension.
+  Set<_Step> _resume(Set<_Step> paths) => {
+    if (paths.any((p) => p != _Step.stale)) _Step.current,
+    _Step.stale,
+  };
 
   Set<_Step> _value(Expression e, Set<_Step> paths) {
     if (e is AwaitExpression) {
       e.expression.accept(_Plain(emitter));
       _awaits++;
-      return {_Step.suspended};
+      _requireStart(e);
+      return _resume(paths);
     }
     e.accept(_Plain(emitter));
     if (e is ThrowExpression || e is RethrowExpression) return {};
