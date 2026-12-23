@@ -18,8 +18,14 @@ import 'transformer.dart';
 ///
 /// The analyzer parses a single file. Run `dart analyze` separately for type
 /// checking. [path] is used for diagnostics and need not exist on disk.
-ContractReport checkContracts(String source, {String path = 'input.dart'}) {
-  final input = prepareChecks(source, path);
+/// For collection totals, [imports] maps direct import URI strings to model
+/// source text. No files are read by this API.
+ContractReport checkContracts(
+  String source, {
+  String path = 'input.dart',
+  Map<String, String> imports = const {},
+}) {
+  final input = prepareChecks(source, path, imports);
   for (final verify in input.proofs) {
     verify(const BuiltinDecisions());
   }
@@ -33,7 +39,11 @@ final class PreparedChecks(
   final ContractReport Function() finish,
 );
 
-PreparedChecks prepareChecks(String source, String path) {
+PreparedChecks prepareChecks(
+  String source,
+  String path,
+  Map<String, String> imports,
+) {
   final proofs = <Verification>[];
   PreparedChecks empty() => PreparedChecks(proofs, () => ContractReport(0, []));
   if (!contractMarker.hasMatch(source)) return empty();
@@ -78,7 +88,7 @@ PreparedChecks prepareChecks(String source, String path) {
       report(Problem(error.offset, 'syntax', error.message));
     }
   } else {
-    parsed.unit.accept(_Checker(clauses, contracts, report, proofs));
+    parsed.unit.accept(_Checker(clauses, contracts, report, proofs, imports));
     for (final clause in clauses.values) {
       report(
         Problem(
@@ -119,6 +129,7 @@ final class _Checker(
   final List<String> contracts,
   final void Function(Problem) report,
   final List<Verification> proofs,
+  final Map<String, String> imports,
 ) extends RecursiveAstVisitor<void> {
   Iterable<Clause> _rules(AnnotatedNode node, String name) sync* {
     final tokens = node.documentationComment?.tokens ?? <Token>[];
@@ -240,7 +251,7 @@ final class _Checker(
     if (values.isEmpty) return;
     if (returnsList(node)) {
       try {
-        ListProof(node, name, parameters, body).check(values);
+        ListProof(node, name, parameters, body, imports).check(values);
       } on Problem catch (error) {
         report(error);
       }

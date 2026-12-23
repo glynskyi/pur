@@ -1,10 +1,14 @@
+import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 
 import 'clause.dart';
+import 'imports.dart';
 import 'invocations.dart';
 
 part 'list_loop.dart';
+part 'list_models.dart';
+part 'list_sum.dart';
 
 bool returnsList(AnnotatedNode node) {
   final type = switch (node) {
@@ -46,8 +50,10 @@ final class ListProof(
   final String name,
   final FormalParameterList? parameters,
   final FunctionBody body,
+  final Map<String, String> imports,
 ) {
   late final _loop = _Loop.read(body);
+  late final _models = _Models(node, imports);
 
   void check(List<Clause> clauses) {
     if (body.isAsynchronous || body.isGenerator) {
@@ -76,6 +82,8 @@ final class ListProof(
             '$name: expected $expected items, found $count.',
           );
         }
+      } else if (left is MethodInvocation && left.methodName.name == 'sum') {
+        _checkSum(clause, left, right);
       } else {
         unsupported(clause.offset, '$name: unsupported List postcondition.');
       }

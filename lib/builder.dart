@@ -7,6 +7,7 @@ import 'package:build/build.dart';
 
 import 'pur.dart';
 import 'src/clause.dart';
+import 'src/imports.dart';
 
 /// Builds cache-only reports and fails builds with contract issues.
 Builder contractBuilder(BuilderOptions options) {
@@ -41,7 +42,18 @@ final class _ContractBuilder(final PurSolver solver, final Duration timeout)
     final session = await PurVerifier.start(solver: solver, timeout: timeout);
     late final ContractReport report;
     try {
-      report = await session.check(source, path: input.path);
+      final imports = await readModelImports(
+        source,
+        input.path,
+        input.package,
+        (path) async {
+          final id = AssetId(input.package, path);
+          return await buildStep.canRead(id)
+              ? await buildStep.readAsString(id)
+              : null;
+        },
+      );
+      report = await session.check(source, path: input.path, imports: imports);
     } finally {
       await session.close();
     }

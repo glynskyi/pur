@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:pur/pur.dart';
+import 'package:pur/src/imports.dart';
 import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart';
 
 const _usage = '''
 Usage: dart run pur [options] [files or directories...]
@@ -89,9 +91,11 @@ Future<void> main(List<String> args) async {
       timeout: Duration(milliseconds: timeoutMs ?? 5000),
     );
     for (final path in files.toList()..sort()) {
+      final source = File(path).readAsStringSync();
       final report = await verifier.check(
-        File(path).readAsStringSync(),
+        source,
         path: p.relative(path),
+        imports: await _models(path, source),
       );
       clauses += report.clauses;
       final file = p.relative(path).split(p.separator).join('/');
@@ -229,4 +233,32 @@ void _collect(Directory directory, Set<String> paths) {
       paths.add(p.normalize(entry.absolute.path));
     }
   }
+}
+
+Future<Map<String, String>> _models(String path, String source) async {
+  if (!needsModels(source)) return const {};
+  final file = File(path);
+  for (var dir = file.parent; dir.path != dir.parent.path; dir = dir.parent) {
+    final manifest = File(p.join(dir.path, 'pubspec.yaml'));
+    if (!manifest.existsSync()) continue;
+    final lib = p.join(dir.path, 'lib');
+    if (!p.isWithin(lib, path)) break;
+    final yaml = loadYaml(manifest.readAsStringSync());
+    if (yaml is! YamlMap || yaml['name'] is! String) break;
+    final relative = p.split(p.relative(path, from: dir.path)).join('/');
+    return readModelImports(source, relative, yaml['name'] as String, (
+      target,
+    ) async {
+      final model = File(p.joinAll([dir.path, ...target.split('/')]));
+      if (!model.existsSync() ||
+          !p.isWithin(
+            Directory(lib).resolveSymbolicLinksSync(),
+            model.resolveSymbolicLinksSync(),
+          )) {
+        return null;
+      }
+      return model.readAsString();
+    });
+  }
+  return const {};
 }
