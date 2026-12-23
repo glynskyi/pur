@@ -8,9 +8,11 @@ import 'decisions.dart';
 import 'imports.dart';
 import 'integer.dart';
 import 'invocations.dart';
+import 'proof.dart';
 import 'sequence.dart';
 
 part 'list_buckets.dart';
+part 'list_filter.dart';
 part 'list_loop.dart';
 part 'list_models.dart';
 part 'list_partition.dart';
@@ -94,7 +96,11 @@ final class ListProof(
       }
       final left = condition.leftOperand, right = condition.rightOperand;
       final expected = _literal(right);
-      if (left.toSource() == 'result.length' && expected != null) {
+      if (_named(left, 'result') &&
+          right is MethodInvocation &&
+          right.methodName.name == 'where') {
+        _checkFilter(clause, right);
+      } else if (left.toSource() == 'result.length' && expected != null) {
         final count = _length();
         if (count != expected) {
           throw Problem(

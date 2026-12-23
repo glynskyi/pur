@@ -35,6 +35,11 @@ extension on Proof {
           return;
         }
         unsupported(offset, '$name: unknown input or local "$key".');
+      // List predicates bind one stable, typed projection of an arbitrary row.
+      case PrefixedIdentifier() || PropertyAccess()
+          when path.env[e.toSource()] is _Instant:
+        yield (path, path.env[e.toSource()]!);
+        return;
       case PrefixedIdentifier(:final prefix, :final identifier)
           when path.env[prefix.name] is _EnumValue:
         final receiver = path.env[prefix.name] as _EnumValue;

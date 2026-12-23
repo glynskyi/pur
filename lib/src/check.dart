@@ -137,7 +137,8 @@ final class _Checker(
       final current = pending.remove(tokens[i].offset);
       if (current == null) continue;
       var clause = current;
-      if (clause.kind == 'sequence') {
+      if (clause.kind == 'sequence' ||
+          (clause.kind == 'ensures' && clause.text.contains('.where('))) {
         while (i + 1 < tokens.length) {
           final next = tokens[i + 1].lexeme;
           if (!next.startsWith('///')) break;
@@ -146,7 +147,9 @@ final class _Checker(
           // complete step only continues at the next arrow.
           if (line.isEmpty ||
               line.startsWith('@') ||
-              (!line.startsWith('->') &&
+              (!(clause.kind == 'sequence' && line.startsWith('->')) &&
+                  !clause.text.endsWith('&&') &&
+                  !clause.text.endsWith('=>') &&
                   !clause.text.endsWith('(') &&
                   !clause.text.endsWith('[') &&
                   !clause.text.endsWith(','))) {
