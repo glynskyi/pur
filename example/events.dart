@@ -25,6 +25,7 @@ final class Search(final String query);
 /// A new search replaces the previous event handler.
 ///
 /// @transformer Search restartable
+/// @ensures latest(Search)
 final class SearchBloc(final Future<List<String>> Function(String) find)
     extends Bloc<Search, List<String>> {
   this : super(const []) {
@@ -32,6 +33,56 @@ final class SearchBloc(final Future<List<String>> Function(String) find)
       final matches = await find(event.query);
       if (!emit.isDone) emit(matches);
     }, transformer: restartable());
+  }
+}
+
+sealed class TrackingEvent();
+final class Track(final String parcel) extends TrackingEvent;
+final class Poll() extends TrackingEvent;
+
+sealed class TrackingState();
+final class Waiting() extends TrackingState;
+final class Located(final String parcel, final String city)
+    extends TrackingState;
+final class TrackingFailed(final Exception error) extends TrackingState;
+
+/// A selection and a background poll write to the same screen. A slow poll
+/// for the old parcel must never overwrite the newly selected parcel.
+///
+/// @ensures latest(Track, Poll)
+final class TrackingBloc(final Future<String> Function(String) locate)
+    extends Bloc<TrackingEvent, TrackingState> {
+  int _revision = 0;
+
+  this : super(Waiting()) {
+    on<Track>(_track);
+    on<Poll>(_poll);
+  }
+
+  Future<void> _track(Track event, Emitter<TrackingState> emit) async {
+    final request = ++_revision;
+    emit(Waiting());
+    try {
+      final city = await locate(event.parcel);
+      if (request != _revision) return;
+      emit(Located(event.parcel, city));
+    } on Exception catch (error) {
+      if (request != _revision) return;
+      emit(TrackingFailed(error));
+    }
+  }
+
+  Future<void> _poll(Poll event, Emitter<TrackingState> emit) async {
+    final previous = state;
+    if (previous is! Located) return;
+    // A skipped poll must leave the pending selection valid.
+    final request = ++_revision;
+    try {
+      final city = await locate(previous.parcel);
+      if (request == _revision) emit(Located(previous.parcel, city));
+    } on Exception catch (error) {
+      if (request == _revision) emit(TrackingFailed(error));
+    }
   }
 }
 

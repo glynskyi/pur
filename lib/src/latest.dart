@@ -181,7 +181,23 @@ Iterable<_Handler> _handlers(
       'Pass an inline handler or method tear-off to on<T>.',
     ),
   };
-  final result = directReturn(handler.body);
+  final body = handler.body;
+  final returned = directReturn(body);
+  final result = switch ((body, returned)) {
+    (_, AwaitExpression(:final expression)) => expression,
+    (
+      BlockFunctionBody(
+        block: Block(
+          statements: [
+            ExpressionStatement(expression: AwaitExpression(:final expression)),
+          ],
+        ),
+      ),
+      null,
+    ) =>
+      expression,
+    _ => returned,
+  };
   if (result == null ||
       (result is MethodInvocation &&
           result.methodName.name == handler.emitter)) {
@@ -353,9 +369,12 @@ final class _LatestFlow(
       if (paths.contains(_Step.stale) || paths.contains(_Step.current)) {
         _publishes = true;
         if ((!restarts || multiple) && paths.contains(_Step.stale)) {
-          final hint = multiple
-              ? 'Separate on<T> registrations do not cancel each other. Use one shared request number.'
-              : 'Use restartable() or check the request number after the last await.';
+          final hint = switch (request) {
+            final id? =>
+              'Check ${id.local} == ${id.field} on this path after the last await.',
+            null when multiple => 'Separate on<T> registrations do not cancel each other. Use one shared request number.',
+            null => 'Use restartable() or check the request number after the last await.',
+          };
           report(
             Problem(
               e.offset,

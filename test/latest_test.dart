@@ -100,6 +100,16 @@ void main() {
     expect(_codes(report), ['stale_emit']);
   });
 
+  test('an awaited delegate and a detached call have different lifetimes', () {
+    ContractReport check(String call) => _bloc(
+      'on<Read>((e, send) async { $call }$_restart);',
+      members: 'Future<void> _load(Emitter<int> emit) async { $_read }',
+    );
+    expect(check('await _load(send);').issues, isEmpty);
+    expect(check('return await _load(send);').issues, isEmpty);
+    expect(_codes(check('_load(send);')), ['unsupported']);
+  });
+
   test('two independent restartable subscriptions can race', () {
     final report = _bloc('''
       on<Read>((e, emit) async { $_read }$_restart);

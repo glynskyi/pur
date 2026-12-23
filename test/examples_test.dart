@@ -23,7 +23,7 @@ void main() {
       expect(report.issues, isEmpty);
       count += report.clauses;
     }
-    expect(count, 70);
+    expect(count, 72);
   });
 
   test('a change of shift keeps duplicate scans in their original order', () {
@@ -244,6 +244,60 @@ void main() {
       expect(history, [2, 5]);
     },
   );
+
+  test('a skipped poll cannot invalidate the initial selection', () async {
+    final result = Completer<String>();
+    var calls = 0;
+    final bloc = TrackingBloc((id) {
+      calls++;
+      return result.future;
+    });
+    addTearDown(bloc.close);
+    bloc
+      ..add(Track('A'))
+      ..add(Poll());
+    await pumpEventQueue();
+    expect(calls, 1);
+    result.complete('Paris');
+    await pumpEventQueue();
+    expect((bloc.state as Located).city, 'Paris');
+  });
+
+  for (final outcome in ['data', 'error']) {
+    test('late poll $outcome cannot replace a new selection', () async {
+      final pollStarted = Completer<void>();
+      final pollResult = Completer<String>();
+      var first = true;
+      final bloc = TrackingBloc((id) async {
+        if (id == 'B') return 'Oslo';
+        if (first) {
+          first = false;
+          return 'Paris';
+        }
+        pollStarted.complete();
+        return pollResult.future;
+      });
+      addTearDown(bloc.close);
+      Future<TrackingState> track(String parcel) {
+        final ready = bloc.stream.firstWhere((s) => s is Located);
+        bloc.add(Track(parcel));
+        return ready;
+      }
+
+      await track('A');
+      bloc.add(Poll());
+      await pollStarted.future;
+      final fresh = await track('B');
+      expect((fresh as Located).city, 'Oslo');
+      if (outcome == 'error') {
+        pollResult.completeError(TimeoutException('offline'));
+      } else {
+        pollResult.complete('Berlin');
+      }
+      await pumpEventQueue();
+      expect(bloc.state, same(fresh));
+    });
+  }
 
   test('a late search response cannot replace a newer one', () async {
     final firstStarted = Completer<void>();

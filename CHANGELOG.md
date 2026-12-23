@@ -1,3 +1,15 @@
+## 0.9.0
+
+- Check `@ensures latest(Search)` and `@ensures latest(Track, Poll)` on
+  BLoCs. Locate stale emissions after awaits, including fallbacks and
+  exceptions. Check for early exits that invalidate a pending request.
+- Follow direct handlers and one level of event dispatch. Recognize a
+  restartable subscription or a shared request number checked after
+  suspension. Reject hidden or conditional transformer imports.
+- Add a [parcel tracking example](example/events.dart) and two runnable
+  regressions. See [the verification guide](doc/verification.md#latest-request-wins)
+  for supported paths and limitations.
+
 ## 0.8.0
 
 - Check chronological comparisons on `DateTime` inputs in value contracts.

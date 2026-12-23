@@ -38,7 +38,9 @@ example/events.dart :: BalanceBloc._refresh @emits catch Loading -> Failed
 example/events.dart :: BalanceBloc._refresh @sequence try amount = await read() -> emit(Loaded(amount))
 example/events.dart :: CartBloc @transformer AddItem sequential
 example/events.dart :: CartBloc._add @awaits persist
+example/events.dart :: SearchBloc @ensures latest(Search)
 example/events.dart :: SearchBloc @transformer Search restartable
+example/events.dart :: TrackingBloc @ensures latest(Track, Poll)
 example/intervals.dart :: containsInstant @ensures result == (start <= at && at < end)
 example/intervals.dart :: inWindow @ensures result == scans.where((s) => start <= s.at && s.at < end)
 example/intervals.dart :: shiftsFor @ensures result == 1

@@ -363,6 +363,60 @@ check. A local identifier shadowing the library function, other event types,
 an inherited registration, detached work or cancellation of underlying I/O
 can affect actual scheduling.
 
+### Latest request wins
+
+Put `/// @ensures latest(Search)` or `/// @ensures latest(Track, Poll)`
+on the class. Name the exact types in the `on<T>` calls. List together
+the registrations that compete for a single result. Use a separate rule
+for an independent result. Pur does not infer a key from event payloads.
+
+The checker looks for a particular race. A suspends, B starts a newer
+request in the same scope, then A resumes and can still emit. Pur reports
+`stale_emit` at each unprotected call, including calls inside `catch`.
+It also reports `cancelled_request` for a normal path that invalidates
+pending work and exits before its first await or emission. This catches
+an immediate guard return even when `@transformer` passes. A deliberate
+cancel-only event needs a different contract.
+
+The check uses a bounded set of states at each statement. A handler starts
+idle. An immediate emission records activity. At an await a current request
+can resume either current or stale. A stale request stays stale. A guard
+splits these possibilities and a branch join takes their union. An unrelated
+condition can go either way. Catches include possible failures on both
+sides of a suspension. This analysis runs in Dart with every solver setting.
+
+- A single `restartable()` registration suppresses cancelled emissions
+  through the framework emitter. Each `on<T>` has its own subscription.
+  Use the standard concurrent default, explicit `concurrent()` or
+  `restartable()` from a direct `bloc_concurrency` import. For queueing or
+  dropping events use `@transformer`. Global overrides are outside the model.
+- With concurrency or several registrations, use one private instance field
+  such as `int _revision = 0;`. Each handler captures
+  `final id = ++_revision;` once in the outer block. A guard may skip work
+  before that point. Compare the final local and field directly with `==`
+  or `!=` in an `if`. After another await, check again. Keep both names
+  dedicated to this operation. Pur rejects other uses of the field in the
+  class. The model assumes no external writes, reentrant dispatch, counter
+  overflow or loss of integer precision.
+- Use a direct constructor registration as for `@transformer`. Pass an
+  inline callback or a method tear-off. One returned or directly awaited
+  call to a same-class method is supported, including a returned switch
+  expression whose arms forward the emitter as the last positional argument.
+  Use direct emitter calls, local variables, direct awaits, ordinary
+  `if` statements, returns and `try/catch`. Each handler must have an emission
+  after a suspension. Nested callbacks, emitter aliases, loops and `finally`
+  fall outside this subset.
+
+The property applies to direct emitter calls. A syntactically possible
+path can be unreachable at runtime. The check assumes ordinary Bloc and
+Dart name resolution and evaluates no arbitrary helper bodies. It cannot
+guarantee progress, cancel side effects, determine equality of states, or
+verify that the repository data is fresh. Test request order with controlled
+futures. Include a late success, a late failure and a skipped refresh.
+An independent `@sequence` still requires all of its steps on every normal
+exit, including a new early return. An `@emits` rule should include `none`
+only when a silent path belongs in the intended behavior.
+
 ## Tooling
 
 Run `dart run pur --list` to see the discovered contracts. `--write-lock`

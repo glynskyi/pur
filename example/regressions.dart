@@ -19,6 +19,27 @@ void main() {
     print('$title — ${failure != null ? report.issues.single : "passed"}');
   }
 
+  final events = read('events.dart');
+  check('events.dart', 'Search and parcel tracking', events);
+  check(
+    'events.dart',
+    'Let a failed poll overwrite a new parcel',
+    events.replaceFirst(
+      'if (request == _revision) emit(TrackingFailed(error));',
+      'emit(TrackingFailed(error));',
+    ),
+    failure: 'stale_emit',
+  );
+  check(
+    'events.dart',
+    'Cancel an active search and skip its replacement',
+    events.replaceFirst(
+      'final matches =',
+      'if (event.query.isEmpty) return; final matches =',
+    ),
+    failure: 'cancelled_request',
+  );
+
   final catalog = read('errors.dart');
   check('errors.dart', 'Original catalog', catalog);
   check(

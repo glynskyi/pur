@@ -1,7 +1,7 @@
 # pur
 
-Catch a missing group in a report, a stale cache write or a negative invoice before
-shipping. Write a rule next to a Dart declaration and check it from the CLI or
+Catch a late search response that overwrites fresh data, a stale cache write
+or a missing group in a report. Write a rule next to a Dart declaration and check it from the CLI or
 `build_runner`. Your app needs no imports, generated Dart files or runtime checks.
 
 The value checker uses symbolic execution to search for an input that breaks a
@@ -73,6 +73,7 @@ Put one directive per documentation line, above any annotations such as
 | A branch drops an await | `@awaits api.save, cache.put` | Every matching direct call site, including cleanup |
 | A timeout becomes an empty success | `@on TimeoutException from api.fetch -> return Failure` | Protected await and explicit exits of the typed handler |
 | Edits start running concurrently | `@transformer Edit sequential` | One direct `on<Edit>` registration with the named transformer |
+| An old request replaces a newer result | [`@ensures latest(Track, Poll)`](#which-request-wins) | Check direct BLoC emissions after each await, including errors and fallbacks |
 | A failed refresh shows stale data | `@emits catch Loading -> Failed` | Named states emitted by the catch path, paired with a normal path rule |
 
 ### Which shift gets a scan at midnight?
@@ -393,6 +394,50 @@ other view and the actual navigation separately. See [the full example](example/
 
 ### BLoC
 
+#### Which request wins?
+
+A customer selects parcel B while a background poll for parcel A is
+pending. B loads first. A times out. Should the screen switch to an error?
+
+Put `/// @ensures latest(Track, Poll)` above the BLoC class when the
+two event types share one result. Removing the guard from the error path
+in [the tracking example](example/events.dart) produces `stale_emit` at
+the exact `emit` where A can replace B. Run `dart run example/regressions.dart`
+from a checkout to see it.
+
+* **One registration** can use `/// @ensures latest(Search)` with
+  `on<Search>(..., transformer: restartable())`. The transformer suppresses
+  the cancelled handler's emissions. With the concurrent default,
+  `emit.isDone` alone cannot tell that a newer search has started.
+* **Separate registrations** run independently, even with `restartable()` on
+  both. Give the class an `int _revision = 0;` field. In each handler,
+  capture `final request = ++_revision;` before the first await or emission.
+  Guard every response, including the catch path.
+
+```dart
+final request = ++_revision;
+try {
+  final city = await locate(event.parcel);
+  if (request != _revision) return;
+  emit(Located(event.parcel, city));
+} on Exception catch (error) {
+  if (request != _revision) return;
+  emit(TrackingFailed(error));
+}
+```
+
+**A skipped refresh can still cancel a load.** With `restartable()`, the
+previous emitter is cancelled before the new handler checks the state.
+A timer tick that immediately returns can leave the screen loading. Pur
+reports `cancelled_request`. Filter the tick before `add`, or use concurrent
+handlers and skip the tick before incrementing the shared number.
+
+This check covers direct emissions for the listed events. It cannot stop
+an HTTP request or protect a cache write. See [the supported control flow
+and assumptions](doc/verification.md#latest-request-wins).
+
+#### Event order and recovery
+
 Put `/// @transformer AddItem sequential` on the class. The checker
 looks for `on<AddItem>(..., transformer: sequential())` in the constructor.
 It understands direct imports of
@@ -469,7 +514,7 @@ Running `flutter build` by itself does not invoke this checker.
 | [SMT solver](example/solver.dart) | Verify a line total and find an overcharged order |
 | [Workflows](example/workflows.dart) | Cache update, local deletion, optimistic save, cache-first stream |
 | [Repository errors](example/errors.dart) | Failure value, domain exception, rethrow, mapping a result to a view and retry route |
-| [BLoC](example/events.dart) | Ordered cart writes, latest search wins, balance refresh and recovery |
+| [BLoC](example/events.dart) | Ordered cart writes, search, parcel selection during a poll, balance refresh and recovery |
 
 From a checkout run `dart pub get`, `dart run pur --require-contracts example`
 and `dart test`. With a solver installed, run `dart run example/solver.dart z3`

@@ -32,6 +32,8 @@ dev_dependencies:
   pur:
     path: ${jsonEncode(Directory.current.path)}
   build_runner: ^2.16.2
+  bloc: ^9.2.0
+  bloc_concurrency: ^0.3.0
 ''');
     final source = File('${root.path}/lib/src/policy.dart')
       ..createSync(recursive: true);
@@ -89,6 +91,34 @@ int floorAtZero(int x) => x < 0 ? 0 : x;
       throw StateError('The builder wrote to the source tree.');
     }
     stdout.writeln('Incremental build passed, failed and recovered.');
+
+    final tracking = File('example/events.dart').readAsStringSync();
+    source.writeAsStringSync(tracking);
+    await run([...cli, '--write-lock']);
+    await run(build);
+    for (final (edit, code) in [
+      (
+        tracking.replaceFirst(
+          'if (request == _revision) emit(TrackingFailed(error));',
+          'emit(TrackingFailed(error));',
+        ),
+        'stale_emit',
+      ),
+      (
+        tracking.replaceFirst(
+          'final matches =',
+          'if (event.query.isEmpty) return; final matches =',
+        ),
+        'cancelled_request',
+      ),
+    ]) {
+      source.writeAsStringSync(edit);
+      await run([...cli, '--check-lock'], failure: code);
+      await run(build, failure: code);
+      source.writeAsStringSync(tracking);
+      await run(build);
+    }
+    stdout.writeln('The CLI and builder rejected both request races.');
 
     const flow = '''/// @sequence saved = await submit(input)
 /// -> await store(saved)
