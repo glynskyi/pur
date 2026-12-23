@@ -62,6 +62,7 @@ Future<Result> load() async {
     'throw Failure(e);',
     'return Failure(e) ?? Ok();',
     'return other.Failure(e);',
+    'return const other.Failure();',
   ]) {
     test('rejects $handler', () => expect(check(handler).passed, isFalse));
   }

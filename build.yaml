@@ -1,0 +1,22 @@
+builders:
+  code_contracts:
+    import: "package:code_contracts/builder.dart"
+    builder_factories: ["contractBuilder"]
+    build_extensions: {".dart": [".contracts.json"]}
+    auto_apply: dependents
+    build_to: cache
+    defaults:
+      generate_for:
+        include:
+          - lib/**.dart
+        exclude:
+          - lib/**.g.dart
+          - lib/**.freezed.dart
+          - lib/**.config.dart
+          - lib/**.graphql.dart
+          - lib/**.gr.dart
+          - lib/**.gen.dart
+          - lib/**.mocks.dart
+          - lib/**.drift.dart
+          - lib/**.module.dart
+          - lib/**.types.temp.dart

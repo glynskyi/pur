@@ -90,6 +90,10 @@ extension Fee on Delivery {
   });
 
   test('detects invalid clauses and unsupported syntax', () {
+    failure(
+      '/// @contract ensures result > 0\ndouble price() => 42;',
+      'unsupported',
+    );
     for (final (clause, code) in [
       ('requires true', 'invalid_contract'),
       ('ensure x', 'invalid_contract'),

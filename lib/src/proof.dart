@@ -47,6 +47,17 @@ final class Proof(final AnnotatedNode node, final String name) {
     FunctionBody body,
     List<Clause> clauses,
   ) {
+    final outputType = switch (node) {
+      MethodDeclaration(:final returnType) ||
+      FunctionDeclaration(:final returnType) => returnType?.toSource(),
+      _ => null,
+    };
+    if (outputType != 'int' && outputType != 'bool') {
+      unsupported(
+        clauses.first.offset,
+        '$name: declare an int or bool return type.',
+      );
+    }
     if (body.isAsynchronous || body.isGenerator) {
       unsupported(
         body.offset,

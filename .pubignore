@@ -1,0 +1,11 @@
+.dart_tool/
+.packages
+build/
+pubspec.lock
+coverage/
+doc/api/
+.idea/
+.DS_Store
+.github/
+tool/
+skills/

@@ -123,6 +123,8 @@ final class ErrorPolicy(final String name, final Clause clause) {
       ) =>
         [if (target != null) target.toSource(), methodName.name].join('.'),
       InstanceCreationExpression(:final constructorName) => [
+        if (constructorName.type.importPrefix case final prefix?)
+          prefix.name.lexeme,
         constructorName.type.name.lexeme,
         if (constructorName.name case final id?) id.name,
       ].join('.'),
