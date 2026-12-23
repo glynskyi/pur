@@ -196,6 +196,12 @@ final class _Checker(
     final emissions = <Clause>[];
     for (final clause in _rules(node, name)) {
       switch (clause.kind) {
+        case 'ensures' when clause.text.startsWith('case '):
+          try {
+            checkMapping(name, clause, body);
+          } on Problem catch (error) {
+            report(error);
+          }
         case 'emits':
           emissions.add(clause);
         case 'requires' || 'ensures' || 'unique' || 'increasing':

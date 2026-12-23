@@ -5,6 +5,9 @@ List<Clause> _clauses(AnnotatedNode node) => [
     for (final token in comment.tokens) ?readClause(token),
 ];
 
+bool _valueClause(Clause rule) =>
+    rule.kind != 'ensures' || !rule.text.startsWith('case ');
+
 extension on Proof {
   Iterable<_Value> _call(MethodInvocation call, _Path path) sync* {
     final target = call.methodName.name;
@@ -25,7 +28,7 @@ extension on Proof {
       unsupported(call.offset, '$name: $target must be declared in this file.');
     }
     final callee = matches.single;
-    final rules = _clauses(callee);
+    final rules = _clauses(callee).where(_valueClause);
     if (!rules.any((c) => c.kind == 'ensures') ||
         callee.functionExpression.typeParameters != null) {
       unsupported(
@@ -128,7 +131,7 @@ extension on Proof {
       unsupported(offset, 'Unknown or ambiguous getter ${member.type}.$key.');
     }
     final getter = candidates.single;
-    final rules = _clauses(getter);
+    final rules = _clauses(getter).where(_valueClause);
     if (rules.any((c) => c.kind == 'requires') ||
         !rules.any(
           (c) => const {'ensures', 'unique', 'increasing'}.contains(c.kind),

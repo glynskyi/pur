@@ -49,44 +49,56 @@ List<_Step> _parseSteps(String text, int offset) {
       if (label != null) unused.add(label);
       continue;
     }
-    const prefix = 'void f() { ';
-    final parsed = parseString(
-      content: '$prefix$rest; }',
-      throwIfDiagnostics: false,
-    );
-    if (parsed.errors.isNotEmpty || parsed.unit.declarations.length != 1) {
-      invalid('Invalid sequence step "$source".');
-    }
-    final function = parsed.unit.declarations.single as FunctionDeclaration;
-    final block = (function.functionExpression.body as BlockFunctionBody).block;
-    if (block.statements case [
-      ExpressionStatement(expression: final MethodInvocation call),
-    ]) {
-      final target = invocationName(call);
-      if (call.offset == prefix.length &&
-          call.end == prefix.length + rest.length &&
-          target != null &&
-          _identifier.hasMatch(target) &&
-          call.typeArguments == null) {
-        for (final arg in call.argumentList.arguments) {
-          if (!_validPattern(arg.argumentExpression)) {
-            invalid('Unsupported argument pattern in "$source".');
-          }
-          unused.removeAll(_references(arg.argumentExpression));
-        }
-        steps.add(_Step(source, target, awaited, label, call));
-        if (label != null) unused.add(label);
-        continue;
-      }
-    }
-    invalid(
-      'Expected a direct call such as "saved = await api.save" or "cache.put(saved)".',
-    );
+    final call = _callPattern(rest, offset);
+    unused.removeAll(_references(call));
+    steps.add(_Step(source, invocationName(call)!, awaited, label, call));
+    if (label != null) unused.add(label);
   }
   if (unused.isNotEmpty) {
     invalid('Use "${unused.first}" in a later step or remove the binding.');
   }
   return steps;
+}
+
+MethodInvocation _callPattern(String source, int offset) {
+  const prefix = 'void f() { ';
+  final parsed = parseString(
+    content: '$prefix$source; }',
+    throwIfDiagnostics: false,
+  );
+  if ((parsed.errors.isEmpty, parsed.unit.declarations) case (
+    true,
+    [
+      FunctionDeclaration(
+        functionExpression: FunctionExpression(
+          body: BlockFunctionBody(
+            block: Block(
+              statements: [
+                ExpressionStatement(expression: final MethodInvocation call),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ],
+  )) {
+    final target = invocationName(call);
+    if (call.offset == prefix.length &&
+        call.end == prefix.length + source.length &&
+        target != null &&
+        _identifier.hasMatch(target) &&
+        call.typeArguments == null &&
+        call.argumentList.arguments.every(
+          (a) => _validPattern(a.argumentExpression),
+        )) {
+      return call;
+    }
+  }
+  throw Problem(
+    offset,
+    'invalid_contract',
+    'Expected a direct call with supported arguments, got "$source".',
+  );
 }
 
 // Labels are read only in value positions, never as named argument keys,

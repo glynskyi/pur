@@ -6,6 +6,7 @@ import 'clause.dart';
 import 'invocations.dart';
 
 part 'flow.dart';
+part 'mapping.dart';
 
 final _step = RegExp(r'^(?:await )?[a-zA-Z_$][\w$]*(?:\.[a-zA-Z_$][\w$]*)*$');
 
