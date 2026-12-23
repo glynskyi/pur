@@ -351,15 +351,6 @@ or `dart run example/solver.dart cvc5` for the solver example. For Codex, copy t
 [optional skill](https://github.com/glynskyi/pur/tree/main/skills/pur)
 into `.agents/skills/pur/` in your project.
 
-## Moving from code_contracts
-
-[code_contracts 0.1.0](https://pub.dev/packages/code_contracts/versions/0.1.0)
-remains available. To switch, run `dart pub remove code_contracts` and
-`dart pub add dev:pur`. Update CI to `dart run pur`, any custom builder key to
-`pur` and API imports to `package:pur/pur.dart`. Cache reports now end in
-`.pur.json`. Existing `/// @contract requires ...` comments still work.
-Shorten them to `/// @requires ...` whenever convenient.
-
 ## Scope and inspiration
 
 In [Rattle](https://github.com/anthropics/rattle/blob/main/rattle/docs/GUIDE.md#contracts),
