@@ -78,7 +78,7 @@ ContractReport checkContracts(String source, {String path = 'input.dart'}) {
 }
 
 final _marker = RegExp(
-  r'//[/]?[ \t]*@(contract|requires?|ensures?|sequence|on|transformer)\b',
+  r'//[/]?[ \t]*@(contract|requires?|ensures?|sequence|on|transformer|unique|increasing)\b',
 );
 final _old = RegExp(r'^(\S+)\s*(.*)$');
 
@@ -171,7 +171,7 @@ final class _Checker(
     final values = <Clause>[];
     for (final clause in _rules(node, name)) {
       switch (clause.kind) {
-        case 'requires' || 'ensures':
+        case 'requires' || 'ensures' || 'unique' || 'increasing':
           values.add(clause);
         case 'sequence' || 'on':
           try {

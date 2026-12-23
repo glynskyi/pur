@@ -5,6 +5,7 @@ import 'clause.dart';
 import 'linear.dart';
 
 part 'expressions.dart';
+part 'enums.dart';
 
 final _min = Linear.number(-(BigInt.one << 63));
 final _max = Linear.number((BigInt.one << 63) - BigInt.one);
@@ -39,7 +40,9 @@ final class _Path(final Map<String, Object> env, final List<Linear> facts) {
 final class Proof(final AnnotatedNode node, final String name) {
   final _inputs = <String>[];
   final _ensures = <Clause, Expression>{};
-  final _members = <String>[];
+  late final _enums = _EnumDomain(node);
+  final _relations = <_Relation>[];
+  late final String _resultType;
   int _budget = 30000;
 
   void check(
@@ -52,12 +55,15 @@ final class Proof(final AnnotatedNode node, final String name) {
       FunctionDeclaration(:final returnType) => returnType?.toSource(),
       _ => null,
     };
-    if (outputType != 'int' && outputType != 'bool') {
+    if (outputType != 'int' &&
+        outputType != 'bool' &&
+        !_enums.values.containsKey(outputType)) {
       unsupported(
         clauses.first.offset,
-        '$name: declare an int or bool return type.',
+        '$name: declare an int, bool or same-file enum return type.',
       );
     }
+    _resultType = outputType!;
     if (body.isAsynchronous || body.isGenerator) {
       unsupported(
         body.offset,
@@ -67,6 +73,22 @@ final class Proof(final AnnotatedNode node, final String name) {
     final paths = _inputsFor(parameters);
     var active = paths;
     for (final clause in clauses) {
+      if (clause.kind == 'unique' || clause.kind == 'increasing') {
+        if (clause.text.isNotEmpty ||
+            _resultType != 'int' ||
+            _enums.receiver == null ||
+            node is! MethodDeclaration ||
+            !(node as MethodDeclaration).isGetter ||
+            clauses.any((c) => c.kind == 'requires')) {
+          throw Problem(
+            clause.offset,
+            'invalid_contract',
+            'Use @${clause.kind} alone on a same-file int enum getter without requires.',
+          );
+        }
+        _relations.add(_Relation(clause));
+        continue;
+      }
       final expression = _parse(clause);
       if (clause.kind == 'ensures') {
         _ensures[clause] = expression;
@@ -85,7 +107,7 @@ final class Proof(final AnnotatedNode node, final String name) {
         }
       }
     }
-    if (_ensures.isEmpty) {
+    if (_ensures.isEmpty && _relations.isEmpty) {
       throw Problem(
         clauses.first.offset,
         'invalid_contract',
@@ -115,11 +137,16 @@ final class Proof(final AnnotatedNode node, final String name) {
   List<_Path> _inputsFor(FormalParameterList? parameters) {
     final base = <String, Object>{};
     final facts = <Linear>[];
-    final flags = <String>[];
+    final choices = <String, List<Object>>{};
+    if (_enums.receiver case final type?) {
+      choices['this'] = _enums.values[type]!;
+      _inputs.add('this');
+    }
     for (final param in parameters?.parameters ?? <FormalParameter>[]) {
       final key = param.name?.lexeme;
       if (key == null ||
           key == 'result' ||
+          (key == 'index' && _enums.receiver != null) ||
           key == '_' ||
           param.functionTypedSuffix != null) {
         unsupported(
@@ -134,50 +161,36 @@ final class Proof(final AnnotatedNode node, final String name) {
           base[key] = x;
           facts.addAll([_min - x, x - _max]);
         case 'bool':
-          flags.add(key);
+          choices[key] = [false, true];
         default:
-          unsupported(
-            param.offset,
-            '$name: give $key an explicit int or bool type.',
-          );
+          final values = _enums.values[param.type?.toSource()];
+          if (values == null) {
+            unsupported(
+              param.offset,
+              '$name: give $key an explicit int, bool or same-file enum type.',
+            );
+          }
+          choices[key] = values;
       }
     }
-    if (flags.length > 8 || _inputs.length > 32) {
-      throw const Inconclusive('Split the function into smaller contracts.');
-    }
+    if (_inputs.length > 32) throw const Inconclusive('Too many inputs.');
     var paths = [_Path(base, facts)];
-    for (final flag in flags) {
+    for (final entry in choices.entries) {
+      if (entry.value.isEmpty || paths.length * entry.value.length > 1024) {
+        throw const Inconclusive(
+          'Split the finite input domain into smaller contracts.',
+        );
+      }
       paths = [
-        for (final path in paths) ...[
-          path.bind(flag, false),
-          path.bind(flag, true),
-        ],
+        for (final path in paths)
+          for (final value in entry.value) path.bind(entry.key, value),
       ];
     }
-
-    // Same-file enum getters expose the entire finite domain, including
-    // values added after the contract was written.
-    if (node case MethodDeclaration(isGetter: true, isStatic: false)) {
-      final owner = node.parent?.parent;
-      final type = switch (owner) {
-        EnumDeclaration() => owner.namePart.typeName.lexeme,
-        ExtensionDeclaration() => owner.onClause?.extendedType.toSource(),
-        _ => null,
-      };
-      for (final e
-          in (node.root as CompilationUnit).declarations
-              .whereType<EnumDeclaration>()) {
-        if (type != e.namePart.typeName.lexeme) continue;
-        _members.addAll(e.body.constants.map((c) => c.name.lexeme));
-        if (_members.isEmpty) unsupported(e.offset, 'Empty enum.');
-        _inputs.add('this');
-        return [
-          for (final (index, member) in _members.indexed)
-            paths.single
-                .bind('this', (type: type!, name: member))
-                .bind('index', Linear.number(BigInt.from(index))),
-        ];
-      }
+    if (_enums.receiver != null) {
+      paths = [
+        for (final p in paths)
+          p.bind('index', _enums.index(p.env['this'] as _EnumValue)),
+      ];
     }
     return paths;
   }
@@ -263,11 +276,20 @@ final class Proof(final AnnotatedNode node, final String name) {
 
   void _checkReturn(_Path path, Expression expression) {
     for (final (next, result) in _eval(expression, path, null)) {
-      if (result is! Linear && result is! bool) {
-        unsupported(expression.offset, '$name: return an int or bool.');
+      if (!_hasType(result, _resultType)) {
+        unsupported(
+          expression.offset,
+          '$name: expected a $_resultType result.',
+        );
+      }
+      for (final relation in _relations) {
+        relation.record(
+          next.env['this'] as _EnumValue,
+          (result as Linear).constant,
+        );
       }
       final visible = _Path({
-        for (final key in {..._inputs, if (_members.isNotEmpty) 'index'})
+        for (final key in {..._inputs, if (_enums.receiver != null) 'index'})
           if (next.env.containsKey(key)) key: next.env[key]!,
         'result': result,
       }, next.facts);

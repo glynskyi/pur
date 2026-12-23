@@ -31,37 +31,33 @@ extension on Proof {
           return;
         }
         unsupported(offset, '$name: unknown input or local "$key".');
+      case PrefixedIdentifier(:final prefix, :final identifier)
+          when path.env[prefix.name] is _EnumValue:
+        final receiver = path.env[prefix.name] as _EnumValue;
+        yield (path, _enums.property(receiver, identifier.name, offset));
+        return;
+      case PropertyAccess(target: ThisExpression(), :final propertyName)
+          when path.env['this'] is _EnumValue:
+        yield (
+          path,
+          _enums.property(
+            path.env['this'] as _EnumValue,
+            propertyName.name,
+            offset,
+          ),
+        );
+        return;
       case DotShorthandPropertyAccess() || PrefixedIdentifier():
-        final receiver = path.env['this'];
-        if (receiver is _EnumValue) {
-          final key = e.toSource();
-          final member = key.split('.').last;
-          if (_members.contains(member) &&
-              (key == '.$member' || key == '${receiver.type}.$member')) {
-            yield (path, (type: receiver.type, name: member));
-            return;
+        yield (path, _enums.constant(e, offset));
+        return;
+      case SwitchExpression() when spec == null:
+        for (final (p, subject) in _eval(e.expression, path, null)) {
+          if (subject is! _EnumValue) {
+            unsupported(offset, 'Expected a same-file enum in switch.');
           }
+          yield* _eval(_enums.arm(e, subject), p, null);
         }
-      case SwitchExpression(expression: ThisExpression(), :final cases)
-          when path.env['this'] is _EnumValue && spec == null:
-        final receiver = path.env['this'] as _EnumValue;
-        for (final arm in cases) {
-          final key = arm.guardedPattern.toSource();
-          if (key == '.${receiver.name}' ||
-              key == '${receiver.type}.${receiver.name}' ||
-              key == '_') {
-            yield* _eval(arm.expression, path, spec);
-            return;
-          }
-          if (!_members.any(
-            (m) => key == '.$m' || key == '${receiver.type}.$m',
-          )) {
-            unsupported(
-              arm.offset,
-              '$name: use plain enum cases without guards.',
-            );
-          }
-        }
+        return;
       case ConditionalExpression():
         for (final (next, value) in _eval(e.condition, path, spec)) {
           yield* _eval(
