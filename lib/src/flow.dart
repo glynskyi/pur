@@ -60,11 +60,9 @@ List<_Step> _parseSteps(String text, int offset) {
   return steps;
 }
 
-Expression _callPattern(String source, int offset, {bool mapping = false}) {
+Expression _callPattern(String source, int offset) {
   final call = parseContractExpression(source);
-  if (call != null &&
-      (call is MethodInvocation || (mapping && _arguments(call) != null)) &&
-      _validPattern(call)) {
+  if (call is MethodInvocation && _validPattern(call)) {
     return call;
   }
   throw Problem(

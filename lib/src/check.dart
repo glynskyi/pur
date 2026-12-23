@@ -210,7 +210,7 @@ final class _Checker(
       switch (clause.kind) {
         case 'ensures' when clause.text.startsWith('case '):
           try {
-            checkMapping(name, clause, body);
+            checkMapping(node, name, clause, parameters, body);
           } on Problem catch (error) {
             report(error);
           }

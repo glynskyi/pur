@@ -1,6 +1,7 @@
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 
+import 'case_rule.dart';
 import 'clause.dart';
 import 'invocations.dart';
 
