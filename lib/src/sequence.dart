@@ -1,8 +1,11 @@
+import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 
 import 'clause.dart';
 import 'invocations.dart';
+
+part 'flow.dart';
 
 final _step = RegExp(r'^(?:await )?[a-zA-Z_$][\w$]*(?:\.[a-zA-Z_$][\w$]*)*$');
 
@@ -27,24 +30,19 @@ final class _Calls(final Set<String> watched)
   }
 }
 
-/// Interpret a statement as a transition between sets of prefix lengths.
-/// Joining equal prefixes after a branch avoids enumerating entire traces.
+/// Join paths with identical progress and bindings after each branch.
 final class Sequence(
   final String name,
   final Clause clause, {
   final bool allowResultWrapper = false,
 }) {
-  late final steps = clause.text.split('->').map((s) => s.trim()).toList();
-  late final watched = steps.map((s) => s.replaceFirst('await ', '')).toSet();
+  late final steps = _parseSteps(clause.text, clause.offset);
+  late final watched = steps.map((s) => s.target).toSet();
   bool _hasExit = false;
 
   void check(FunctionBody body) {
-    if (!steps.every(_step.hasMatch)) {
-      throw Problem(
-        clause.offset,
-        'invalid_contract',
-        'Write a sequence of call names, e.g. await api.save -> emit.',
-      );
+    if (steps.length > 128) {
+      unsupported(clause.offset, 'Use at most 128 sequence steps.');
     }
     if (body.isGenerator) {
       unsupported(body.offset, 'Generators can stop at a yield.');
@@ -53,14 +51,14 @@ final class Sequence(
       case BlockFunctionBody(:final block):
         checkBlock(block);
       case ExpressionFunctionBody(:final expression):
-        _exit(_advance(expression, {0}), expression.offset);
+        _exit(_advance(expression, _start), expression.offset);
       default:
         unsupported(body.offset, '$name: provide a function body.');
     }
   }
 
   void checkBlock(Block block) {
-    _exit(_run(block, {0}), block.rightBracket.offset);
+    _exit(_run(block, _start), block.rightBracket.offset);
     if (!_hasExit) {
       throw Problem(
         clause.offset,
@@ -70,20 +68,21 @@ final class Sequence(
     }
   }
 
-  void _exit(Set<int> positions, int offset) {
-    for (final n in positions) {
+  void _exit(Set<_Cursor> positions, int offset) {
+    for (final cursor in positions) {
+      final n = cursor.next;
       if (n != steps.length) {
         throw Problem(
           offset,
           'sequence_failed',
-          '$name: a path exits before "${steps[n]}". Expected ${clause.text}.',
+          '$name: a path exits before "${steps[n].source}". Expected ${clause.text}.',
         );
       }
       _hasExit = true;
     }
   }
 
-  Set<int> _run(Statement stmt, Set<int> positions) {
+  Set<_Cursor> _run(Statement stmt, Set<_Cursor> positions) {
     if (positions.isEmpty) return {};
     switch (stmt) {
       case Block(:final statements):
@@ -94,12 +93,16 @@ final class Sequence(
         return current;
       case IfStatement(caseClause: null):
         _rejectNested(stmt.expression);
-        return {
+        final joined = {
           ..._run(stmt.thenStatement, positions),
           ...(stmt.elseStatement == null
               ? positions
               : _run(stmt.elseStatement!, positions)),
         };
+        if (joined.length > 256) {
+          unsupported(stmt.offset, 'Too many distinct sequence paths.');
+        }
+        return joined;
       case ReturnStatement(:final expression):
         if (expression is ThrowExpression) {
           _rejectNested(expression);
@@ -122,7 +125,9 @@ final class Sequence(
           when !variables.isLate:
         var current = positions;
         for (final v in variables.variables) {
-          if (v.initializer case final expr?) current = _advance(expr, current);
+          if (v.initializer case final expr?) {
+            current = _advance(expr, current, local: v);
+          }
         }
         return current;
       case EmptyStatement():
@@ -148,10 +153,11 @@ final class Sequence(
     }
   }
 
-  Set<int> _advance(
+  Set<_Cursor> _advance(
     Expression expr,
-    Set<int> positions, {
+    Set<_Cursor> positions, {
     bool isReturn = false,
+    VariableDeclaration? local,
   }) {
     final root = _unwrap(expr);
     final call = root is AwaitExpression ? _unwrap(root.expression) : root;
@@ -179,19 +185,43 @@ final class Sequence(
       if (root is AwaitExpression) 'await',
       _name(call),
     ].join(' ');
-    for (final n in positions) {
-      if (n == steps.length || steps[n] != actual) {
-        final expected = n == steps.length
-            ? 'no further tracked calls'
-            : steps[n];
+    final advanced = <_Cursor>{};
+    for (final cursor in positions) {
+      final n = cursor.next;
+      final step = n < steps.length ? steps[n] : null;
+      if (step == null ||
+          step.target != _name(call) ||
+          step.awaited != (root is AwaitExpression)) {
+        final expected = step?.source ?? 'no further tracked calls';
         throw Problem(
           root.offset,
           'sequence_failed',
           '$name: expected "$expected", found "$actual". Sequence is ${clause.text}.',
         );
       }
+      var bindings = cursor.bindings;
+      if (step.pattern case final pattern?) {
+        if (!_match(pattern, call, bindings)) {
+          throw Problem(
+            call.offset,
+            'argument_mismatch',
+            '$name: expected "${step.source}". Check the arguments passed to ${step.target}.',
+          );
+        }
+      }
+      if (step.capture case final label?) {
+        if (local == null || !_immutable(local) || local.name.lexeme == '_') {
+          throw Problem(
+            call.offset,
+            'binding_failed',
+            '$name: store ${step.target} in an eager final local to bind "$label".',
+          );
+        }
+        bindings = {...bindings, label: local};
+      }
+      advanced.add((next: n + 1, bindings: bindings));
     }
-    return {for (final n in positions) n + 1};
+    return advanced;
   }
 }
 

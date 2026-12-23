@@ -120,9 +120,26 @@ final class _Checker(
   final List<Verification> proofs,
 ) extends RecursiveAstVisitor<void> {
   Iterable<Clause> _rules(AnnotatedNode node, String name) sync* {
-    for (final token in node.documentationComment?.tokens ?? <Token>[]) {
-      final clause = pending.remove(token.offset);
-      if (clause == null) continue;
+    final tokens = node.documentationComment?.tokens ?? <Token>[];
+    for (var i = 0; i < tokens.length; i++) {
+      final current = pending.remove(tokens[i].offset);
+      if (current == null) continue;
+      var clause = current;
+      if (clause.kind == 'sequence') {
+        while (i + 1 < tokens.length) {
+          final next = tokens[i + 1].lexeme;
+          if (!next.startsWith('///') ||
+              !next.substring(3).trimLeft().startsWith('->')) {
+            break;
+          }
+          clause = Clause(
+            clause.offset,
+            clause.kind,
+            '${clause.text} ${next.substring(3).trim()}',
+          );
+          i++;
+        }
+      }
       contracts.add(
         '${_scope(node)}$name @${clause.kind} ${clause.text}'.trimRight(),
       );
