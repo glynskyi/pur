@@ -2,6 +2,9 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 
 import 'clause.dart';
+import 'invocations.dart';
+
+part 'latest.dart';
 
 final _policy = RegExp(
   r'^([a-zA-Z_$][\w$]*)\s+(sequential|restartable|droppable|concurrent)$',
@@ -19,6 +22,32 @@ void checkTransformer(ClassDeclaration node, Clause clause) {
     );
   }
   final event = match[1]!, policy = match[2]!;
+  final name = node.namePart.typeName.lexeme;
+  final call = _registration(node, clause, event);
+  final value = _transformer(call);
+  if (value is MethodInvocation &&
+      value.methodName.name == policy &&
+      value.argumentList.arguments.isEmpty &&
+      !value.isNullAware &&
+      !value.isCascaded) {
+    if (_importsPolicy(node, value)) return;
+    unsupported(
+      value.offset,
+      '$name: import $policy directly from package:bloc_concurrency/bloc_concurrency.dart.',
+    );
+  }
+  throw Problem(
+    value?.offset ?? call.offset,
+    'transformer_failed',
+    '$name: on<$event> needs transformer: $policy(), found ${value?.toSource() ?? "no transformer"}.',
+  );
+}
+
+MethodInvocation _registration(
+  ClassDeclaration node,
+  Clause clause,
+  String event,
+) {
   final name = node.namePart.typeName.lexeme;
   if (node.extendsClause?.superclass.name.lexeme != 'Bloc') {
     unsupported(clause.offset, '$name: expected a direct subclass of Bloc.');
@@ -63,36 +92,37 @@ void checkTransformer(ClassDeclaration node, Clause clause) {
       '$name: register on<$event> directly in the constructor.',
     );
   }
+  return call;
+}
+
+Expression? _transformer(MethodInvocation call) {
   final args = call.argumentList.arguments.whereType<NamedArgument>().where(
     (a) => a.name.lexeme == 'transformer',
   );
-  final value = args.length == 1 ? args.single.argumentExpression : null;
-  if (value is MethodInvocation &&
-      value.methodName.name == policy &&
-      value.argumentList.arguments.isEmpty &&
-      !value.isNullAware &&
-      !value.isCascaded) {
-    final imports = (node.root as CompilationUnit).directives
-        .whereType<ImportDirective>();
-    final prefix = value.target?.toSource();
-    if (imports.any(
-      (i) =>
-          i.uri.stringValue ==
-              'package:bloc_concurrency/bloc_concurrency.dart' &&
-          i.prefix?.name == prefix,
-    )) {
-      return;
-    }
-    unsupported(
-      value.offset,
-      '$name: import $policy directly from package:bloc_concurrency/bloc_concurrency.dart.',
-    );
-  }
-  throw Problem(
-    value?.offset ?? call.offset,
-    'transformer_failed',
-    '$name: on<$event> needs transformer: $policy(), found ${value?.toSource() ?? "no transformer"}.',
-  );
+  return args.length == 1 ? args.single.argumentExpression : null;
+}
+
+bool _importsPolicy(ClassDeclaration node, MethodInvocation value) {
+  final prefix = value.target?.toSource();
+  return (node.root as CompilationUnit).directives
+      .whereType<ImportDirective>()
+      .any(
+        (i) =>
+            i.uri.stringValue ==
+                'package:bloc_concurrency/bloc_concurrency.dart' &&
+            i.prefix?.name == prefix &&
+            i.configurations.isEmpty &&
+            i.combinators.every(
+              (c) => switch (c) {
+                ShowCombinator() => c.shownNames.any(
+                  (n) => n.name == value.methodName.name,
+                ),
+                HideCombinator() => c.hiddenNames.every(
+                  (n) => n.name != value.methodName.name,
+                ),
+              },
+            ),
+      );
 }
 
 final class _Registrations(final String event)

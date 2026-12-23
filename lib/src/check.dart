@@ -169,18 +169,19 @@ final class _Checker(
   @override
   void visitClassDeclaration(ClassDeclaration node) {
     for (final clause in _rules(node, node.namePart.typeName.lexeme)) {
-      if (clause.kind != 'transformer') {
-        report(
-          Problem(
-            clause.offset,
-            'invalid_contract',
-            'Only transformer clauses belong on classes.',
-          ),
-        );
-        continue;
-      }
       try {
-        checkTransformer(node, clause);
+        switch (clause.kind) {
+          case 'transformer':
+            checkTransformer(node, clause);
+          case 'ensures':
+            checkLatest(node, clause, report);
+          default:
+            throw Problem(
+              clause.offset,
+              'invalid_contract',
+              'Use @transformer or @ensures latest(Event) on a class.',
+            );
+        }
       } on Problem catch (error) {
         report(error);
       }
