@@ -2,6 +2,7 @@ import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 
+import 'case_rule.dart';
 import 'clause.dart';
 import 'decisions.dart';
 import 'imports.dart';
@@ -35,6 +36,14 @@ Expression? _directResult(FunctionBody body) => switch (body) {
   _ => null,
 };
 
+/// A mapper returning a switch directly still uses ordinary case clauses,
+/// even if its declared return type happens to be a list.
+bool isListMap(FunctionBody body) {
+  final result = _directResult(body);
+  return _call(result, 'mapNotNull') != null ||
+      _call(_call(result, 'toList')?.target, 'map') != null;
+}
+
 int? _literal(Expression? e) {
   if (e is! IntegerLiteral ||
       e.value == null ||
@@ -60,6 +69,7 @@ final class ListProof(
   late final _loop = _Loop.read(body);
   late final _models = _Models(node, imports);
   Clause? _domain;
+  _Partition? _groups;
   bool _usedDomain = false;
 
   void check(List<Clause> clauses) {
@@ -72,9 +82,14 @@ final class ListProof(
       }
       _domain = pre;
     }
+    final labels = <Clause>[];
     for (final clause in clauses.where((c) => c.kind != 'requires')) {
       if (clause.kind != 'ensures') {
         unsupported(clause.offset, '$name: expected a List postcondition.');
+      }
+      if (clause.text.startsWith('case ')) {
+        labels.add(clause);
+        continue;
       }
       final condition = parseContractExpression(clause.text);
       if (condition is! BinaryExpression || condition.operator.lexeme != '==') {
@@ -119,6 +134,10 @@ final class ListProof(
       } else {
         unsupported(clause.offset, '$name: unsupported List postcondition.');
       }
+    }
+    // Validate the partition before its labels, regardless of comment order.
+    for (final clause in labels) {
+      _label(clause);
     }
     if (_domain != null && !_usedDomain) {
       unsupported(

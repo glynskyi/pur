@@ -209,6 +209,10 @@ final class _Checker(
     for (final clause in _rules(node, name)) {
       switch (clause.kind) {
         case 'ensures' when clause.text.startsWith('case '):
+          if (returnsList(node) && isListMap(body)) {
+            values.add(clause);
+            continue;
+          }
           try {
             checkMapping(node, name, clause, parameters, body);
           } on Problem catch (error) {

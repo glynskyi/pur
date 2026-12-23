@@ -45,6 +45,14 @@ extension on _Models {
   }
 }
 
+/// Each selected variant is paired with the enum constant from its own arm.
+typedef _Partition = ({
+  String owner,
+  String key,
+  Expression item,
+  Map<String, ({String member, int offset})> arms,
+});
+
 extension on ListProof {
   /// Every member of the input contributes once iff the enum iteration
   /// selects every disjoint variant exactly once.
@@ -92,6 +100,7 @@ extension on ListProof {
     if (!_named(selection.expression, key)) {
       unsupported(selection.offset, 'Switch on the current enum member.');
     }
+    final arms = <String, ({String member, int offset})>{};
     final hits = <String, int>{};
     for (final arm in selection.cases) {
       final pattern = arm.guardedPattern;
@@ -121,6 +130,10 @@ extension on ListProof {
       if (!variants.contains(variant)) {
         unsupported(arm.offset, 'Unknown direct variant $variant.');
       }
+      arms[variant] = (
+        member: member.substring(prefix.length),
+        offset: arm.offset,
+      );
       hits[variant] = (hits[variant] ?? 0) + 1;
     }
     if (keys.isNotEmpty) {
@@ -158,5 +171,79 @@ extension on ListProof {
         input.list: null,
       }),
     );
+    _groups = (owner: type, key: key, item: item, arms: arms);
+  }
+
+  /// In a grouped sum the right side is a field pattern on the summary,
+  /// independent of the order of its constructor parameters.
+  void _label(Clause clause) {
+    final groups = _groups;
+    if (groups == null) {
+      throw Problem(
+        clause.offset,
+        'missing_contract',
+        '$name: a group label needs a sum contract over an enum partition.',
+      );
+    }
+    final (:type, :output) = readCase(clause);
+    final pattern = parseContractExpression(output);
+    if (pattern is! MethodInvocation ||
+        pattern.target != null ||
+        pattern.typeArguments != null ||
+        pattern.argumentList.arguments.singleOrNull is! NamedArgument) {
+      throw Problem(
+        clause.offset,
+        'invalid_contract',
+        'Use @ensures case Variant() => Summary(field: .member).',
+      );
+    }
+    final arg = pattern.argumentList.arguments.single as NamedArgument;
+    final field = arg.name.lexeme;
+    final owner = groups.owner;
+    final member = memberOf(arg.argumentExpression, owner);
+    final summary = pattern.methodName.name;
+    final arm = groups.arms[type];
+    if (member == null || !groups.arms.values.any((a) => a.member == member)) {
+      throw Problem(
+        clause.offset,
+        'invalid_contract',
+        'Use a member of $owner for $field.',
+      );
+    }
+    if (arm == null) {
+      throw Problem(
+        clause.offset,
+        'mapping_failed',
+        '$name: no group selects $type.',
+      );
+    }
+    if (invocationName(groups.item) != summary) {
+      throw Problem(
+        groups.item.offset,
+        'mapping_failed',
+        '$name: expected a $summary summary for $type.',
+      );
+    }
+    if (_models._field(summary, field).toSource() != owner) {
+      unsupported(
+        clause.offset,
+        'Expected a final $owner field at $summary.$field.',
+      );
+    }
+    final value = _models.argument(groups.item, field);
+    if (!_named(value, groups.key)) {
+      throw Problem(
+        value.offset,
+        'mapping_failed',
+        '$name: $summary.$field must store the current $owner directly. Found ${value.toSource()}.',
+      );
+    }
+    if (arm.member != member) {
+      throw Problem(
+        arm.offset,
+        'mapping_failed',
+        '$name: expected $type under $owner.$member, found it under $owner.${arm.member}.',
+      );
+    }
   }
 }
