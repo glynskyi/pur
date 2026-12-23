@@ -4,6 +4,7 @@ import 'package:analyzer/dart/ast/token.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 
 import 'clause.dart';
+import 'emissions.dart';
 import 'errors.dart';
 import 'linear.dart';
 import 'proof.dart';
@@ -154,8 +155,11 @@ final class _Checker(
     FunctionBody body,
   ) {
     final values = <Clause>[];
+    final emissions = <Clause>[];
     for (final clause in _rules(node, name)) {
       switch (clause.kind) {
+        case 'emits':
+          emissions.add(clause);
         case 'requires' || 'ensures' || 'unique' || 'increasing':
           values.add(clause);
         case 'sequence' || 'on' || 'awaits':
@@ -179,6 +183,13 @@ final class _Checker(
               'Unknown contract directive "@${clause.kind}".',
             ),
           );
+      }
+    }
+    if (emissions.isNotEmpty) {
+      try {
+        Emissions(name).check(body, emissions);
+      } on Problem catch (error) {
+        report(error);
       }
     }
     if (values.isEmpty) return;

@@ -16,7 +16,7 @@ Never unsupported(int offset, String message) =>
     throw Problem(offset, 'unsupported', message);
 
 final contractMarker = RegExp(
-  r'//[/]?[ \t]*@(contract|requires?|ensures?|sequence|on|transformer|unique|increasing|awaits?)\b',
+  r'//[/]?[ \t]*@(contract|requires?|ensures?|sequence|on|transformer|unique|increasing|awaits?|emits?)\b',
 );
 final _old = RegExp(r'^(\S+)\s*(.*)$');
 
