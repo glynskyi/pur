@@ -183,10 +183,22 @@ bool _refersTo(SimpleIdentifier use, VariableDeclaration source) {
   _ => null,
 };
 
-bool _match(Expression expected, Expression actual, _Bindings bindings) {
+bool _match(
+  Expression expected,
+  Expression actual,
+  _Bindings bindings, [
+  String? row,
+]) {
   final a = _unwrap(expected), b = _unwrap(actual);
   if (a is SimpleIdentifier) {
     if (a.name == '_') return true;
+    if (row != null) {
+      final field = _property(b);
+      return field != null &&
+          field.$1 == a.name &&
+          field.$2 is SimpleIdentifier &&
+          field.$2.toSource() == row;
+    }
     final source = bindings[a.name];
     if (source != null) return b is SimpleIdentifier && _refersTo(b, source);
     return b is SimpleIdentifier && a.name == b.name;
@@ -195,19 +207,19 @@ bool _match(Expression expected, Expression actual, _Bindings bindings) {
     final property = _property(b);
     return property != null &&
         name == property.$1 &&
-        _match(receiver, property.$2, bindings);
+        _match(receiver, property.$2, bindings, row);
   }
   if (a is BinaryExpression) {
     return b is BinaryExpression &&
         a.operator.lexeme == b.operator.lexeme &&
-        _match(a.leftOperand, b.leftOperand, bindings) &&
-        _match(a.rightOperand, b.rightOperand, bindings);
+        _match(a.leftOperand, b.leftOperand, bindings, row) &&
+        _match(a.rightOperand, b.rightOperand, bindings, row);
   }
   if (_arguments(a) case final args?) {
     final other = _arguments(b);
     return other != null &&
         invocationName(a) == invocationName(b) &&
-        _matchArguments(args, other, bindings);
+        _matchArguments(args, other, bindings, row);
   }
   if (a is SimpleStringLiteral) {
     return b is SimpleStringLiteral && a.value == b.value;
@@ -219,6 +231,7 @@ bool _matchArguments(
   ArgumentList expected,
   ArgumentList actual,
   _Bindings bindings,
+  String? row,
 ) {
   if (expected.arguments.length != actual.arguments.length) return false;
   final named = <String, Expression>{};
@@ -238,7 +251,8 @@ bool _matchArguments(
         : index < positional.length
         ? positional[index++]
         : null;
-    if (value == null || !_match(pattern.argumentExpression, value, bindings)) {
+    if (value == null ||
+        !_match(pattern.argumentExpression, value, bindings, row)) {
       return false;
     }
   }

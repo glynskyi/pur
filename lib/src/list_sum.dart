@@ -53,7 +53,7 @@ String _parameter(FunctionExpression callback, int position) =>
     callback.parameters!.parameters[position].name!.lexeme;
 
 Expression _returned(FunctionExpression callback) =>
-    _directResult(callback.body) ??
+    directReturn(callback.body) ??
     unsupported(
       callback.offset,
       'Return a single expression from the callback.',
@@ -109,7 +109,7 @@ extension on ListProof {
     }
     final inputType = _inputType(input.list, clause.offset);
     _models.requireInt(inputType, input.fields.single);
-    final result = _directResult(body);
+    final result = directReturn(body);
     if (result == null) {
       _buckets(input, out.fields);
       return;

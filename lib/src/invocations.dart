@@ -21,3 +21,12 @@ String? invocationName(Expression? expression) => switch (expression) {
     '.${constructorName.name}',
   _ => null,
 };
+
+Expression? directReturn(FunctionBody body) => switch (body) {
+  ExpressionFunctionBody(:final expression) => expression,
+  BlockFunctionBody(
+    block: Block(statements: [ReturnStatement(:final expression)]),
+  ) =>
+    expression,
+  _ => null,
+};

@@ -27,19 +27,10 @@ bool returnsList(AnnotatedNode node) {
       type.question == null;
 }
 
-Expression? _directResult(FunctionBody body) => switch (body) {
-  ExpressionFunctionBody(:final expression) => expression,
-  BlockFunctionBody(
-    block: Block(statements: [ReturnStatement(:final expression)]),
-  ) =>
-    expression,
-  _ => null,
-};
-
 /// A mapper returning a switch directly still uses ordinary case clauses,
 /// even if its declared return type happens to be a list.
 bool isListMap(FunctionBody body) {
-  final result = _directResult(body);
+  final result = directReturn(body);
   return _call(result, 'mapNotNull') != null ||
       _call(_call(result, 'toList')?.target, 'map') != null;
 }
@@ -115,7 +106,7 @@ final class ListProof(
           right.identifier.name == 'length') {
         final input = right.prefix.name;
         _inputType(input, clause.offset);
-        final result = _directResult(body);
+        final result = directReturn(body);
         final map = _call(_call(result, 'toList')?.target, 'map');
         if (input == 'result' ||
             result == null ||
@@ -148,7 +139,7 @@ final class ListProof(
   }
 
   int _length() {
-    final result = _directResult(body);
+    final result = directReturn(body);
     if (result == null) return _loop.length;
     if (result is ListLiteral &&
         result.elements.every((item) => item is Expression)) {

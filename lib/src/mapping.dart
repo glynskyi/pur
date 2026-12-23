@@ -37,25 +37,22 @@ void checkMapping(
     unsupported(body.offset, 'Use a synchronous type branch.');
   }
 
-  final expression = switch (body) {
-    ExpressionFunctionBody(:final expression) => expression,
-    BlockFunctionBody(
-      block: Block(statements: [ReturnStatement(:final expression)]),
-    ) =>
-      expression,
-    _ => null,
-  };
+  final expression = directReturn(body);
   final selection = expression == null ? null : _unwrap(expression);
   final fields = <String>{};
+  String? row;
   final Expression branch;
   if (selection is SwitchExpression) {
     branch = _switchArm(name, selection, type, fields);
+  } else if (selection is MethodInvocation &&
+      const {'when', 'maybeWhen'}.contains(selection.methodName.name)) {
+    (row, branch) = _decoder(name, parameters, selection, type);
   } else if (constant) {
     branch = _typeGuard(name, body, parameters, selection, type);
   } else {
     unsupported(body.offset, '$name: return a switch expression directly.');
   }
-  if (!constant) {
+  if (!constant && row == null) {
     for (final reference in _references(expected)) {
       if (reference != '_' && !fields.contains(reference)) {
         throw Problem(
@@ -76,7 +73,7 @@ void checkMapping(
     }
     final matches = member != null
         ? memberOf(value, owner!) == member
-        : _match(expected, value, const {});
+        : _match(expected, value, const {}, row);
     if (!matches) {
       final reason = value is NullLiteral
           ? ' Found null.'
@@ -177,4 +174,55 @@ Expression _typeGuard(
     );
   }
   return result;
+}
+
+/// Generated union decoders dispatch a named callback with one payload.
+/// Its formal can be renamed. Only fields of that payload match the rule.
+(String, Expression) _decoder(
+  String name,
+  FormalParameterList? parameters,
+  MethodInvocation call,
+  String type,
+) {
+  final input = parameters?.parameters.singleOrNull?.name?.lexeme;
+  if (input == null ||
+      input == '_' ||
+      call.target is! SimpleIdentifier ||
+      call.target!.toSource() != input ||
+      call.isNullAware ||
+      call.isCascaded ||
+      type == 'orElse') {
+    unsupported(
+      call.offset,
+      'Use when or maybeWhen on the only parameter and name a specific case.',
+    );
+  }
+  final matches = call.argumentList.arguments.whereType<NamedArgument>().where(
+    (a) => a.name.lexeme == type,
+  );
+  if (matches.isEmpty) {
+    throw Problem(
+      call.offset,
+      'mapping_failed',
+      '$name: missing $type callback.',
+    );
+  }
+  final callback = matches.singleOrNull?.argumentExpression;
+  if (callback is FunctionExpression &&
+      !callback.body.isAsynchronous &&
+      !callback.body.isGenerator) {
+    final param = callback.parameters?.parameters.singleOrNull;
+    final row = param?.name?.lexeme;
+    final value = directReturn(callback.body);
+    if (row != null &&
+        row != '_' &&
+        param!.isRequiredPositional &&
+        value != null) {
+      return (row, value);
+    }
+  }
+  unsupported(
+    call.offset,
+    'Use one synchronous $type callback with one payload and a direct return.',
+  );
 }
