@@ -95,6 +95,23 @@ final class ListProof(
             '$name: expected $expected items, found $count.',
           );
         }
+      } else if (left.toSource() == 'result.length' &&
+          right is PrefixedIdentifier &&
+          right.identifier.name == 'length') {
+        final input = right.prefix.name;
+        _inputType(input, clause.offset);
+        final result = _directResult(body);
+        final map = _call(_call(result, 'toList')?.target, 'map');
+        if (input == 'result' ||
+            result == null ||
+            map == null ||
+            !_named(map.target, input)) {
+          unsupported(
+            body.offset,
+            'Expected a direct map of $input followed by toList.',
+          );
+        }
+        result.accept(_OnlyUses({input: map.target!}));
       } else if (left is PropertyAccess && left.target is IndexExpression) {
         _checkIndex(left, right, clause.offset);
       } else if (left is MethodInvocation && left.methodName.name == 'sum') {

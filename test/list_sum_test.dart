@@ -145,4 +145,30 @@ void main() {
       );
     },
   );
+  test('length follows a full map but not a filtered input', () {
+    final code = source.replaceFirst(
+      rule,
+      '/// @ensures result.length == rows.length',
+    );
+    expect(
+      checkContracts(code, imports: {'models.dart': models}).issues,
+      isEmpty,
+    );
+    expect(
+      checkContracts(
+        code.replaceFirst('rows.map', 'rows.skip(1).map'),
+        imports: {'models.dart': models},
+      ).issues.single.code,
+      'unsupported',
+    );
+  });
+  test('prohibits extra uses of lists in arguments and selectors', () {
+    for (final body in [
+      mapping.replaceFirst('Line(0,', 'Line(rows.removeLast().tax,'),
+      '$groups.mapToList((key, batch)=>Line(batch.removeLast().tax, $sum))',
+      '$groups.mapToList((key, batch)=>Line(clear(rows), $sum))',
+    ]) {
+      expect(check(body).issues.single.code, 'unsupported');
+    }
+  });
 }

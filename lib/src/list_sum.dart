@@ -148,6 +148,7 @@ extension on ListProof {
       return;
     }
     if (map != null && _named(map.target, input.list)) {
+      result.accept(_OnlyUses({input.list: map.target!}));
       final cb = _callback(map, 1);
       final value = _amount(_returned(cb), field);
       if (!_reads(value, _parameter(cb, 0), input.fields.single)) {
@@ -167,13 +168,21 @@ extension on ListProof {
         unsupported(grouping.offset, 'Group the entire input ${input.list}.');
       }
       final cb = _callback(groupMap, 2);
+      final group = _parameter(cb, 1);
+      if (group == input.list) {
+        unsupported(cb.offset, 'Use distinct names for the input and group.');
+      }
       final amount = _amount(_returned(cb), field);
-      if (!_sums(amount, _parameter(cb, 1), input.fields.single)) {
+      if (!_sums(amount, group, input.fields.single)) {
         _wrong(
           amount,
           'Expected a sum of ${input.fields.single} over each group.',
         );
       }
+      result.accept(
+        _OnlyUses({input.list: (sort == null ? source : sort.target)!}),
+      );
+      cb.body.accept(_OnlyUses({group: (amount as MethodInvocation).target!}));
       return;
     }
     unsupported(

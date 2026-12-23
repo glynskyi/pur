@@ -1,3 +1,13 @@
+## 0.5.0
+
+- Check list lengths, labels such as `result[i].slot == i + 1`, and
+  conservation of integer fields with `result.sum(total) == rows.sum(amount)`.
+- Verify supported maps, grouped sums, sealed variants and nested reports.
+  Use the built-in solver, Z3 or cvc5 to find keys missed by counted loops.
+- Read model declarations from direct local imports in the CLI and
+  builder. In Dart code, pass source text via the optional `imports` map.
+- Add four collection examples and a guide to assumptions and limitations.
+
 ## 0.4.0
 
 - Bind call results in `@sequence`, match nested and named arguments, and

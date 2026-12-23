@@ -93,7 +93,7 @@ produces an `inconclusive` issue in the report.
 
 ## What the backend does
 
-Pur parses each file once. All backends share the same symbolic interpreter,
+Pur parses Dart source locally. All backends share the same symbolic interpreter,
 including path conditions, checked calls and arithmetic overflow tests.
 When a branch depends on unknown integers, Pur asks whether the constraints
 leading to that branch can all hold. The external adapter uses

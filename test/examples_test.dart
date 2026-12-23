@@ -5,6 +5,7 @@ import 'package:pur/pur.dart';
 import 'package:test/test.dart';
 
 import '../example/composition.dart';
+import '../example/collections.dart';
 import '../example/errors.dart';
 import '../example/events.dart';
 import '../example/main.dart' as invoices;
@@ -20,7 +21,36 @@ void main() {
       expect(report.issues, isEmpty);
       count += report.clauses;
     }
-    expect(count, 43);
+    expect(count, 54);
+  });
+
+  test('preserves repeated keys and represents empty groups', () {
+    final printed = labels(const [Pick('A', 1), Pick('A', 2)]);
+    expect(printed.map((e) => e.quantity), [1, 2]);
+    expect(departures([]).every((item) => item.occupied == 0), isTrue);
+    final items = departures(const [
+      Booking(8, 3),
+      Booking(1, 1),
+      Booking(8, 4),
+    ]);
+    expect(items.map((e) => e.slot), List.generate(8, (i) => i + 1));
+    expect(items.map((e) => e.occupied), [1, 0, 0, 0, 0, 0, 0, 7]);
+  });
+
+  test('keeps channel labels as well as the nested total', () {
+    final start = DateTime.utc(2026, 1, 1);
+    final end = DateTime.utc(2026, 1, 1, 23);
+    final slots = hourly([Online(end, 3), InStore(start, 4), Online(end, 5)]);
+    expect(slots, hasLength(24));
+    expect(
+      slots.first.channels.singleWhere((r) => r.channel == .shop).amount,
+      4,
+    );
+    expect(slots.last.channels.singleWhere((r) => r.channel == .web).amount, 8);
+    expect(
+      slots.expand((s) => s.channels).fold<int>(0, (n, r) => n + r.amount),
+      12,
+    );
   });
 
   test('the introductory mistake produces the documented inputs', () {

@@ -16,7 +16,10 @@ extension on _Models {
         variants.isEmpty ||
         library.directives.whereType<PartDirective>().isNotEmpty ||
         library.declarations.any(
-          (d) => d is ClassTypeAlias || d is MixinDeclaration,
+          (d) =>
+              d is ClassTypeAlias ||
+              d is MixinDeclaration ||
+              d is GenericTypeAlias,
         )) {
       unsupported(
         node.offset,
@@ -149,5 +152,11 @@ extension on ListProof {
         'Expected exactly one ${input.fields.single} contribution per group member.',
       );
     }
+    item.accept(
+      _OnlyUses({
+        local.key: (value as MethodInvocation).target!,
+        input.list: null,
+      }),
+    );
   }
 }

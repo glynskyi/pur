@@ -1,4 +1,15 @@
 # Pur contracts v1
+example/collections.dart :: byChannel @ensures result.sum(amount) == sales.sum(cents)
+example/collections.dart :: departures @ensures result.length == 8
+example/collections.dart :: departures @ensures result.sum(occupied) == input.sum(seats)
+example/collections.dart :: departures @ensures result[i].slot == i + 1
+example/collections.dart :: departures @requires input.every((b) => 1 <= b.slot && b.slot <= 8)
+example/collections.dart :: hourly @ensures result.length == 24
+example/collections.dart :: hourly @ensures result.sum(channels.amount) == sales.sum(cents)
+example/collections.dart :: hourly @ensures result[i].hour == i
+example/collections.dart :: hourly @requires sales.every((s) => s.time.hour >= 0 && s.time.hour < 24)
+example/collections.dart :: labels @ensures result.length == picks.length
+example/collections.dart :: labels @ensures result.sum(quantity) == picks.sum(units)
 example/composition.dart :: Escalation.escalate @ensures result == this || result == other
 example/composition.dart :: Escalation.escalate @ensures result.rank >= rank && result.rank >= other.rank
 example/composition.dart :: Escalation.rank @increasing

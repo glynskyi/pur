@@ -275,13 +275,15 @@ extension on ListProof {
         _loop.length == 0) {
       _wrong(
         value,
-        'Use ${_loop.counter} for $field and start the nonempty loop at $start.',
+        'Expected $field to equal the loop counter starting at $start for every item.',
       );
     }
   }
 }
 
-final class _OnlyUses(final Map<String, AstNode> allowed)
+/// Reject extra reads as well as writes. Passing a list to an unmodelled
+/// call can mutate it. A null value means no reference is permitted.
+final class _OnlyUses(final Map<String, AstNode?> allowed)
     extends RecursiveAstVisitor<void> {
   @override
   void visitSimpleIdentifier(SimpleIdentifier node) {

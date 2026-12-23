@@ -1,6 +1,6 @@
 # pur
 
-Catch a stale cache write, a negative invoice or a BLoC showing the wrong data before
+Catch a missing group in a report, a stale cache write or a negative invoice before
 shipping. Write a rule next to a Dart declaration and check it from the CLI or
 `build_runner`. Your app needs no imports, generated Dart files or runtime checks.
 
@@ -59,6 +59,9 @@ Put one directive per documentation line, above any annotations such as
 | --- | --- | --- |
 | A debit spends too much | `@requires amount <= credit` | The assumption at each supported call in another verified function |
 | Stock goes negative | `@ensures result >= 0` | Every reachable return for allowed inputs |
+| The chart drops empty slots | `@ensures result.length == 8` | Number of output items |
+| The chart is shifted by one | `@ensures result[i].slot == i + 1` | The label of each item in a counted loop |
+| A report loses bookings | `@ensures result.sum(occupied) == input.sum(seats)` | Each input contributes its seat count once |
 | Two enum members share a wire code | `@unique` | Distinct integers across the entire enum |
 | A higher setting lowers the output | `@increasing` | Strictly increasing integer getter in declaration order |
 | A write completes too late | `@sequence await api.save -> await cache.put -> notify` | Order, count and explicit awaits on normal paths |
@@ -69,7 +72,42 @@ Put one directive per documentation line, above any annotations such as
 | Edits start running concurrently | `@transformer Edit sequential` | One direct `on<Edit>` registration with the named transformer |
 | A failed refresh shows stale data | `@emits catch Loading -> Failed` | Named states emitted by the catch path, paired with a normal path rule |
 
-### Value contracts
+### Lists and grouped totals
+
+Eight departures are scheduled. Even an empty departure needs a row.
+Two bookings for three seats each should add six seats to the report.
+
+```dart
+class const Booking(final int slot, final int seats);
+class const Departure(final int slot, final int occupied);
+
+/// @requires input.every((b) => 1 <= b.slot && b.slot <= 8)
+/// @ensures result.length == 8
+/// @ensures result[i].slot == i + 1
+/// @ensures result.sum(occupied) == input.sum(seats)
+List<Departure> departures(List<Booking> input) {
+  final output = <Departure>[];
+  for (var slot = 1; slot <= 8; slot++) {
+    final group = input.where((b) => b.slot == slot);
+    output.add(Departure(slot, group.fold<int>(0, (n, b) => n + b.seats)));
+  }
+  return output;
+}
+```
+
+Change both the loop limit and expected length to 7, keeping the input
+range intact. Pur finds the missing case `slot=8`. Change the fold to
+`group.length` and the total check fails even though all eight rows exist.
+These checks use the built-in solver by default.
+
+`sum(field)` is contract syntax. It tracks the contribution of each item
+through supported transformations. It assumes sums fit in an integer and
+callbacks have no side effects. Keep tests for overflow, labels and
+upstream filtering. See [the collection rules](doc/collections.md) and
+[runnable code](example/collections.dart) for a report grouped first by
+hour and then by sales channel.
+
+### Scalar value contracts
 
 Start with a small, synchronous business rule. Use explicit `int`, `bool` or same-file enum
 types, final locals, `if`, early returns, ternaries, comparisons, boolean
@@ -95,7 +133,7 @@ to `debit` with `credit=0, price=1`. It checks the helper body using the
 caller's path conditions. See [composition.dart](example/composition.dart)
 for a second example comparing severity levels by a verified getter.
 
-The checker uses native signed 64-bit integers for Dart operations. It reports
+The scalar checker uses native signed 64-bit integers for Dart operations. It reports
 possible intermediate overflow, conflicting preconditions, unsupported
 operations and inconclusive checks as failures. Arithmetic in comments uses
 mathematical integers. The model does not cover JavaScript number rounding,
@@ -294,13 +332,14 @@ writes only cache reports. For a quick check of one file, use the CLI.
 A filtered build can leave other generators' invalidated outputs missing.
 Running `flutter build` by itself does not invoke this checker.
 
-## 20 examples
+## 24 examples
 
 | Examples | Cases |
 | --- | --- |
 | [Invoice](example/main.dart) | Coupon redemption |
 | [Business rules](example/rules.dart) | Stock reservation, page limits, team access, retry backoff, delivery estimates |
 | [Composition](example/composition.dart) | Credit checks across calls, alert severity escalation |
+| [Collections](example/collections.dart) | Printed quantities, seat totals, sales channels, hourly revenue |
 | [SMT solver](example/solver.dart) | Verify a line total and find an overcharged order |
 | [Workflows](example/workflows.dart) | Cache update, local deletion, optimistic save, cache-first stream |
 | [Repository errors](example/errors.dart) | Failure value, domain exception, rethrow, mapping a result to a view |

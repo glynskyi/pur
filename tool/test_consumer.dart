@@ -116,6 +116,34 @@ Future<void> save(String input, Future<String> Function(String) submit,
     await run(build);
     stdout.writeln('The CLI and builder rejected a stale write.');
 
+    const models = '''class Item(final int amount);
+class Row(final int id, final int total);
+''';
+    final modelFile = File('${root.path}/lib/models.dart')
+      ..writeAsStringSync(models);
+    const projection = """import 'package:contracts_consumer/models.dart';
+/// @ensures result.length == items.length
+/// @ensures result.sum(total) == items.sum(amount)
+List<Row> project(List<Item> items) => items.map((item) => Row(1, item.amount)).toList();
+""";
+    source.writeAsStringSync(projection);
+    await run([...cli, '--write-lock']);
+    await run(build);
+    // Only the imported declaration changes. A cached report is now stale.
+    modelFile.writeAsStringSync(
+      models.replaceFirst('int id, final int total', 'int total, final int id'),
+    );
+    await run([...cli, '--check-lock'], failure: 'ensures_failed');
+    await run(build, failure: 'ensures_failed');
+    modelFile.writeAsStringSync(models);
+    await run(build);
+    source.writeAsStringSync(
+      projection.replaceFirst('package:contracts_consumer/', '../'),
+    );
+    await run([...cli, '--check-lock']);
+    await run(build);
+    stdout.writeln('A model-only edit invalidated the dependent total.');
+
     if (Platform.environment['SMTLIB_REQUIRE_SOLVERS'] == '1') {
       const product = '''/// @requires a >= 0 && a <= 100 && b >= 0 && b <= 100
 /// @ensures result == a * b

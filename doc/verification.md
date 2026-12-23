@@ -2,7 +2,7 @@
 
 ## Source boundary
 
-`checkContracts` parses one Dart file using the analyzer. It reads marked
+`checkContracts` parses the annotated Dart file using the analyzer. It reads marked
 documentation comment tokens on top-level functions, methods, getters and
 classes. A line starts with a directive such as `/// @ensures`. The original
 `/// @contract ensures` spelling is equivalent. Strings and unrelated tags
@@ -12,11 +12,12 @@ check. Other misspellings can look like unrelated tags. Inspect `--list`
 when adding rules. Use `--check-lock` to protect existing ones.
 
 The checker assumes well-typed Dart and ordinary, unshadowed core and library
-names. It does not resolve types, imports, inheritance, aliases or overloaded
-operators. Run static analysis separately. Unmarked callers, overrides and
+names. For [list contracts](collections.md) it also reads selected model
+declarations from direct imports. There is no general resolution of types,
+inheritance, aliases or overloaded operators. Run static analysis separately. Unmarked callers, overrides and
 other event registrations need their own contracts or tests.
 
-## Value rules
+## Scalar value rules
 
 - Use explicit `int`, `bool` or same-file enum input and return types. Inputs include named
   parameters. Default values are irrelevant because all allowed input values
