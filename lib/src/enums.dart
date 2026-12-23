@@ -1,7 +1,7 @@
 part of 'proof.dart';
 
 bool _hasType(Object value, String type) => switch (value) {
-  Linear() => type == 'int',
+  Integer() => type == 'int',
   bool() => type == 'bool',
   _EnumValue() => type == value.type,
   _ => false,
@@ -32,8 +32,8 @@ final class _EnumDomain(final AnnotatedNode node) {
     return null;
   }
 
-  Linear index(_EnumValue member) =>
-      Linear.number(BigInt.from(values[member.type]!.indexOf(member)));
+  Integer index(_EnumValue member) =>
+      Integer.number(BigInt.from(values[member.type]!.indexOf(member)));
 
   _EnumValue constant(Expression e, int offset) {
     final source = e.toSource();

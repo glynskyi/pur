@@ -2,19 +2,24 @@ import 'dart:convert';
 
 import 'package:smtlib/smtlib.dart';
 
+import 'integer.dart';
 import 'linear.dart';
 
 typedef Model = Map<String, BigInt>;
 
 /// The arithmetic decision point shared by all proof paths.
 abstract interface class Decisions {
-  Model? decide(List<Linear> rows);
+  Model? decide(List<Integer> rows);
 }
 
 final class BuiltinDecisions implements Decisions {
   const BuiltinDecisions();
   @override
-  Model? decide(List<Linear> rows) => solve(rows);
+  Model? decide(List<Integer> rows) => solve([
+    for (final row in rows)
+      row.affine ??
+          (throw const Inconclusive("Nonlinear term requires an SMT solver.")),
+  ]);
 }
 
 final class _Request(final String key, final SmtProblem problem)
@@ -41,29 +46,16 @@ final class ExternalDecisions(final SmtSolver solver) implements Decisions {
   }
 
   @override
-  Model? decide(List<Linear> rows) {
+  Model? decide(List<Integer> rows) {
     // All values are known on a concrete enum/boolean path.
-    if (rows.every((r) => r.terms.isEmpty)) {
+    if (rows.every((r) => r.isConstant)) {
       return rows.any((r) => r.constant > BigInt.zero) ? null : const {};
     }
     if (++_visits > 50000) {
       throw const Inconclusive('Too many symbolic branches.');
     }
     final zero = SmtInt.value(0);
-    final symbols = <String, SmtInt>{};
-    SmtInt encode(Linear row) {
-      var term = SmtInt.number(row.constant);
-      for (final entry in row.terms.entries) {
-        final x = symbols.putIfAbsent(
-          entry.key,
-          () => SmtInt.variable(entry.key),
-        );
-        term = term + SmtInt.number(entry.value) * x;
-      }
-      return term;
-    }
-
-    final problem = SmtProblem(rows.map((r) => encode(r).le(zero)));
+    final problem = SmtProblem(rows.map((r) => r.smt.le(zero)));
     final key = jsonEncode([problem.variables, problem.declarations]);
     final answer = _answers[key];
     if (answer == null) {

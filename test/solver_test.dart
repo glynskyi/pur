@@ -6,6 +6,8 @@ import 'package:pur/builder.dart';
 import 'package:pur/pur.dart';
 import 'package:test/test.dart';
 
+import '../example/solver.dart' as orders;
+
 const _debit = '''
 /// @requires amount >= 0 && amount <= credit
 /// @ensures result == credit - amount
@@ -49,6 +51,51 @@ void main() {
     );
   });
 
+  test('variable products need an explicit capability in the default mode', () {
+    final issue = checkContracts(orders.source).issues.single;
+    expect(issue.code, 'unsupported');
+    expect(issue.message, contains('--solver=z3'));
+  });
+  test(
+    'primary constructor fields are inputs only for immutable getter reads',
+    () {
+      const sample = '''
+class Price(final int cents, final bool paid) {
+  /// @requires cents >= 0
+  /// @ensures result == (paid ? 0 : cents)
+  int get remaining => paid ? 0 : this.cents;
+}''';
+      expect(checkContracts(sample).issues, isEmpty);
+      for (final mutation in [
+        sample.replaceFirst('final int', 'var int'),
+        sample.replaceFirst('int get', 'static int get'),
+        sample.replaceFirst('this.cents', 'some.cents'),
+      ]) {
+        expect(checkContracts(mutation).passed, isFalse);
+      }
+    },
+  );
+  test('unknown from the solver is an inconclusive issue', () async {
+    final dir = Directory.systemTemp.createTempSync('pur_unknown_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final script = File('${dir.path}/fake');
+    script.writeAsStringSync(r'''#!/bin/sh
+while read -r line; do
+  case "$line" in
+    "(echo "*) echo "smtlib-end" ;;
+    "(check-sat)") echo unknown ;;
+    "(exit)") exit 0 ;;
+  esac
+done
+''');
+    await Process.run('chmod', ['+x', script.path]);
+    final v = await PurVerifier.start(solver: .z3, executable: script.path);
+    addTearDown(v.close);
+    final r = await v.check(_debit);
+    expect(r.issues.single.code, 'inconclusive');
+    expect(r.issues.single.message, contains('unknown'));
+  }, skip: Platform.isWindows);
+
   for (final backend in [PurSolver.z3, PurSolver.cvc5]) {
     final available = () {
       try {
@@ -67,6 +114,53 @@ void main() {
         tearDown(() async {
           await session.close();
         });
+        test(
+          'proves an order total and checks a counterexample to overbilling',
+          () async {
+            final r = await session.check(orders.source);
+            expect(r.issues, isEmpty);
+            final mutation = orders.source.replaceFirst(
+              '=> units *',
+              '=> (units + 1) *',
+            );
+            final wrong = (await session.check(mutation)).issues.single;
+            expect(wrong.code, 'ensures_failed');
+            final match = RegExp(r'units=(\d+), unitPrice=(\d+), result=(\d+)')
+                .firstMatch(wrong.message)!;
+            final units = int.parse(match[1]!);
+            final price = int.parse(match[2]!);
+            final result = int.parse(match[3]!);
+            expect(result, (units + 1) * price);
+            expect(result, isNot(units * price));
+          },
+        );
+        test(
+          'checks multiplication overflow at the operation itself',
+          () async {
+            const sample = '''
+/// @requires units == 2 && price == 4611686018427387904
+/// @ensures result == 0
+int total(int units,int price)=>units*price-units*price;''';
+            final r = await session.check(sample);
+            expect(r.issues.single.code, 'possible_overflow');
+          },
+        );
+        test(
+          'handles negative products, nested calls and constrained branches',
+          () async {
+            const sample = '''
+/// @requires a >= -10 && a <= 10 && b >= -5 && b <= 5
+/// @ensures result == a*b
+int multiply(int a,int b)=>a*b;
+/// @requires a >= -10 && a <= 10 && b >= -5 && b <= 5
+/// @ensures result >= 0 && result <= 50
+int absTotal(int a,int b){
+  final total=multiply(a,b);
+  return total<0 ? -total : total;
+}''';
+            expect((await session.check(sample)).issues, isEmpty);
+          },
+        );
         test('checks the same declarations, witnesses and inventory', () async {
           final valid = await session.check(_debit);
           expect(valid.passed, isTrue);

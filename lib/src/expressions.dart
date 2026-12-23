@@ -20,7 +20,7 @@ extension on Proof {
         if (RegExp(r'^[0-9]+$').hasMatch(text)) {
           final n = BigInt.parse(text, radix: 10);
           if (spec != null || n <= _max.constant) {
-            yield (path, Linear.number(n));
+            yield (path, Integer.number(n));
             return;
           }
         }
@@ -39,6 +39,10 @@ extension on Proof {
           when path.env[prefix.name] is _EnumValue:
         final receiver = path.env[prefix.name] as _EnumValue;
         yield (path, _property(receiver, identifier.name, offset));
+        return;
+      case PropertyAccess(target: ThisExpression(), :final propertyName)
+          when _fields.contains(propertyName.name):
+        yield (path, path.env[propertyName.name]!);
         return;
       case PropertyAccess(target: ThisExpression(), :final propertyName)
           when path.env['this'] is _EnumValue:
@@ -75,7 +79,7 @@ extension on Proof {
           switch ((e.operator.lexeme, value)) {
             case ('!', bool b):
               yield (next, !b);
-            case ('-', Linear n):
+            case ('-', Integer n):
               yield (next, _arithmetic(-n, next, e, spec));
             default:
               unsupported(offset, '$name: expected !bool or -int.');
@@ -91,26 +95,31 @@ extension on Proof {
             continue;
           }
           for (final (last, right) in _eval(e.rightOperand, next, spec)) {
-            if (left is Linear && right is Linear) {
+            if (left is Integer && right is Integer) {
               final difference = left - right;
               switch (op) {
                 case '+':
                   yield (last, _arithmetic(left + right, last, e, spec));
                 case '-':
                   yield (last, _arithmetic(difference, last, e, spec));
-                case '*' when left.terms.isEmpty || right.terms.isEmpty:
-                  final product = left.terms.isEmpty
-                      ? right.scaled(left.constant)
-                      : left.scaled(right.constant);
-                  yield (last, _arithmetic(product, last, e, spec));
+                case '*':
+                  if (!left.isConstant &&
+                      !right.isConstant &&
+                      _context.decisions is BuiltinDecisions) {
+                    unsupported(
+                      offset,
+                      '$name: multiplying two variable quantities requires --solver=z3 or --solver=cvc5.',
+                    );
+                  }
+                  yield (last, _arithmetic(left * right, last, e, spec));
                 case '<=':
                   yield* _split(last, difference);
                 case '>=':
                   yield* _split(last, -difference);
                 case '<':
-                  yield* _split(last, difference + Linear.one);
+                  yield* _split(last, difference + Integer.one);
                 case '>':
-                  yield* _split(last, -difference + Linear.one);
+                  yield* _split(last, -difference + Integer.one);
                 case '==' || '!=':
                   for (final (p, le) in _split(last, difference)) {
                     if (!le) {
@@ -124,7 +133,7 @@ extension on Proof {
                 default:
                   unsupported(
                     offset,
-                    '$name: use linear integer arithmetic (+, -, multiplication by a constant) and comparisons.',
+                    '$name: use integer arithmetic (+, -, *) and comparisons.',
                   );
               }
             } else if (left is bool &&
@@ -148,16 +157,16 @@ extension on Proof {
     );
   }
 
-  Iterable<(_Path, bool)> _split(_Path path, Linear leZero) sync* {
+  Iterable<(_Path, bool)> _split(_Path path, Integer leZero) sync* {
     if (path.assuming(leZero) case final yes?) yield (yes, true);
-    if (path.assuming(Linear.one - leZero) case final no?) yield (no, false);
+    if (path.assuming(Integer.one - leZero) case final no?) yield (no, false);
   }
 
-  Linear _arithmetic(Linear value, _Path path, Expression e, Clause? spec) {
+  Integer _arithmetic(Integer value, _Path path, Expression e, Clause? spec) {
     if (spec == null) {
       final bad =
-          path.assuming(value - _min + Linear.one) ??
-          path.assuming(_max - value + Linear.one);
+          path.assuming(value - _min + Integer.one) ??
+          path.assuming(_max - value + Integer.one);
       if (bad != null) {
         throw Problem(
           e.offset,

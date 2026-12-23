@@ -3,14 +3,15 @@ import 'package:analyzer/dart/ast/ast.dart';
 
 import 'clause.dart';
 import 'decisions.dart';
+import 'integer.dart';
 import 'linear.dart';
 
 part 'expressions.dart';
 part 'enums.dart';
 part 'calls.dart';
 
-final _min = Linear.number(-(BigInt.one << 63));
-final _max = Linear.number((BigInt.one << 63) - BigInt.one);
+final _min = Integer.number(-(BigInt.one << 63));
+final _max = Integer.number((BigInt.one << 63) - BigInt.one);
 
 typedef _Value = (_Path, Object);
 typedef _EnumValue = ({String type, String name});
@@ -19,13 +20,17 @@ typedef _EnumValue = ({String type, String name});
 // A split only keeps paths with a witness. Losing precision fails the check.
 final class _Path(
   final Map<String, Object> env,
-  final List<Linear> facts,
+  final List<Integer> facts,
   final Decisions decisions,
 ) {
   _Path bind(String name, Object value) =>
       _Path({...env, name: value}, facts, decisions);
 
-  _Path? assuming(Linear constraint) {
+  _Path? assuming(Integer constraint) {
+    // Every existing path is satisfiable. Constant guards need no new query.
+    if (constraint.isConstant) {
+      return constraint.constant <= BigInt.zero ? this : null;
+    }
     final next = [...facts, constraint];
     return decisions.decide(next) == null ? null : _Path(env, next, decisions);
   }
@@ -33,7 +38,7 @@ final class _Path(
   String describe(Iterable<String> inputs, [Object? result]) {
     final model = decisions.decide(facts)!;
     String display(Object value) => switch (value) {
-      Linear() => value.evaluate(model).toString(),
+      Integer() => value.evaluate(model).toString(),
       _EnumValue(:final type, :final name) => '$type.$name',
       _ => value.toString(),
     };
@@ -57,6 +62,7 @@ final class Proof {
   final String name;
   final _Context _context;
   final _inputs = <String>[];
+  final _fields = <String>{};
   final _ensures = <Clause, Expression>{};
   late final _enums = _EnumDomain(node);
   final _relations = <_Relation>[];
@@ -172,13 +178,33 @@ final class Proof {
 
   List<_Path> _inputsFor(FormalParameterList? parameters) {
     final base = <String, Object>{};
-    final facts = <Linear>[];
+    final facts = <Integer>[];
     final choices = <String, List<Object>>{};
     if (_enums.receiver case final type?) {
       choices['this'] = _enums.values[type]!;
       _inputs.add('this');
     }
-    for (final param in parameters?.parameters ?? <FormalParameter>[]) {
+    final inputs = <FormalParameter>[...?parameters?.parameters];
+    // Model immutable primary-constructor fields as entry values. Callers
+    // and object construction remain outside a getter's local proof.
+    final owner = node.parent?.parent;
+    if ((node, owner) case (
+      MethodDeclaration(isGetter: true, isStatic: false),
+      ClassDeclaration(
+        namePart: PrimaryConstructorDeclaration(:final formalParameters),
+      ),
+    )) {
+      for (final field in formalParameters.parameters) {
+        if (field.isFinal &&
+            field.functionTypedSuffix == null &&
+            const {'int', 'bool'}.contains(field.type?.toSource()) &&
+            field.name != null) {
+          inputs.add(field);
+          _fields.add(field.name!.lexeme);
+        }
+      }
+    }
+    for (final param in inputs) {
       final key = param.name?.lexeme;
       if (key == null ||
           key == 'result' ||
@@ -193,7 +219,7 @@ final class Proof {
       _inputs.add(key);
       switch (param.type?.toSource()) {
         case 'int':
-          final x = Linear.variable(key);
+          final x = Integer.variable(key);
           base[key] = x;
           facts.addAll([_min - x, x - _max]);
         case 'bool':
@@ -322,7 +348,7 @@ final class Proof {
       for (final relation in _relations) {
         relation.record(
           next.env['this'] as _EnumValue,
-          (result as Linear).constant,
+          (result as Integer).constant,
         );
       }
       final visible = _Path(
