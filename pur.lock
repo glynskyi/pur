@@ -22,6 +22,9 @@ example/composition.dart :: debit @ensures result == credit - amount
 example/composition.dart :: debit @requires amount >= 0 && amount <= credit
 example/composition.dart :: purchase @ensures result == (price > credit ? credit : credit - price)
 example/composition.dart :: purchase @requires credit >= 0 && price >= 0
+example/delivery.dart :: decode @ensures case shipped() => Shipped(orderId, tracking)
+example/delivery.dart :: timeline @sequence events = batch.map(decode).toList() -> recent = updates(events) -> return Timeline([...recent, ...older])
+example/delivery.dart :: updates @ensures case Shipped() => Update(orderId, tracking)
 example/errors.dart :: Catalog.asResult @on TimeoutException from api.fetch -> return Failure
 example/errors.dart :: Catalog.propagate @on TimeoutException from api.fetch -> rethrow
 example/errors.dart :: Catalog.translate @on TimeoutException from api.fetch -> throw CatalogUnavailable
@@ -45,6 +48,9 @@ example/rules.dart :: DeliveryEstimate.days @ensures this != .express || result 
 example/rules.dart :: canInvite @ensures !paid || seats == 0 || result
 example/rules.dart :: canInvite @ensures !result || paid
 example/rules.dart :: canInvite @requires seats >= 0
+example/rules.dart :: matchingWindows @ensures result == 1
+example/rules.dart :: matchingWindows @requires start < split && split < end
+example/rules.dart :: matchingWindows @requires start <= time && time < end
 example/rules.dart :: nextDelay @ensures result >= 2 && result <= 60
 example/rules.dart :: nextDelay @ensures seconds >= 30 || result == 2 * seconds
 example/rules.dart :: nextDelay @requires seconds >= 1

@@ -71,6 +71,7 @@ void main() {
   test('direct collection maps and local or imported switch mappers', () {
     for (final expression in [
       'events.mapNotNull(convert).toList()',
+      'events.map(convert).nonNulls.toList()',
       'events.mapNotNull((e) => convert(e))',
       'events.whereType<Received>().mapNotNull((e) => e.item()).toList()',
       'events.mapNotNull((e) => switch(e) { Received(:final id) => Item(id), _ => null })',
@@ -132,6 +133,31 @@ void main() {
       );
     });
   }
+  test('checks for a null result before nonNulls removes it', () {
+    const body = """import 'models.dart';
+/// @ensures case Received() => Item(id)
+List<Item> read(List<Event> events) => events.map(convert).nonNulls.toList();
+""";
+    final result = check(
+      source: body,
+      model: models.replaceAll('=> Item(id)', '=> null'),
+    );
+    expect(result.issues.single.message, contains('Found null.'));
+    expect(
+      check(source: body.replaceFirst('.nonNulls', '.nonNulls.take(1)')).issues,
+      isNotEmpty,
+    );
+  });
+  test('rejects a guard that can swallow the selected variant first', () {
+    final model = models.replaceFirst(
+      'switch (this) {',
+      'switch (this) { NewEvent() when hidden => null,',
+    );
+    expect(
+      check(model: model).issues.single.message,
+      contains('may intercept Received'),
+    );
+  });
   test('requires an unambiguous mapper on the actual receiver', () {
     expect(
       check(model: models.replaceFirst('switch (this)', 'switch (other)'))

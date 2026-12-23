@@ -144,6 +144,30 @@ List<Row> project(List<Item> items) => items.map((item) => Row(1, item.amount)).
     await run(build);
     stdout.writeln('A model-only edit invalidated the dependent total.');
 
+    const mapper = '''sealed class Event();
+class Parcel(final int id) extends Event;
+class Entry(final int id);
+Entry? toEntry(Event event) => switch (event) {
+  Parcel(:final id) => Entry(id),
+};
+''';
+    const events = """import '../models.dart';
+/// @ensures case Parcel() => Entry(id)
+List<Entry> entries(List<Event> items) => items.map(toEntry).nonNulls.toList();
+""";
+    modelFile.writeAsStringSync(mapper);
+    source.writeAsStringSync(events);
+    await run([...cli, '--write-lock']);
+    await run(build);
+    modelFile.writeAsStringSync(mapper.replaceFirst('=> Entry(id)', '=> null'));
+    await run([...cli, '--check-lock'], failure: 'models.dart:');
+    await run(build, failure: 'mapping_failed');
+    modelFile.writeAsStringSync(mapper);
+    await run(build);
+    stdout.writeln(
+      'A mapper-only edit dropped an item and failed both checks.',
+    );
+
     final sales = File('example/collections.dart').readAsStringSync();
     source.writeAsStringSync(sales);
     await run([...cli, '--write-lock']);

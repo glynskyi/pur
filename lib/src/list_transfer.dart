@@ -173,6 +173,17 @@ final class ListTransfer(
         !cursor.isCascaded) {
       chain.add(cursor);
       cursor = cursor.target;
+      // Dart's Iterable.nonNulls can discard only null results. We check
+      // every alternative of the selected mapper for a direct output call.
+      if (chain.length == 1 &&
+          chain.first.methodName.name == 'toList' &&
+          cursor is PropertyAccess &&
+          !cursor.isNullAware &&
+          cursor.propertyName.name == 'nonNulls' &&
+          cursor.target is MethodInvocation &&
+          (cursor.target! as MethodInvocation).methodName.name == 'map') {
+        cursor = cursor.target;
+      }
     }
     if (!_named(cursor, _input!) || chain.isEmpty) {
       unsupported(output.offset, 'Trace each list from $_input directly.');
@@ -398,7 +409,7 @@ final class ListTransfer(
     final row = _parameter(mapper, 0);
     final value = _returned(mapper);
     if (value is SwitchExpression && _named(value.expression, row)) {
-      checkMapping(node, name, clause, mapper.parameters, mapper.body);
+      _checkMapper(node, name, clause, mapper.parameters, mapper.body);
       return;
     }
     if (value is! MethodInvocation || value.isCascaded || value.isNullAware) {
@@ -447,7 +458,7 @@ final class ListTransfer(
         'Expected one $method mapper switching on this in a direct import or this file.',
       );
     }
-    _checkImported(found, method, clause, found.parameters, found.body);
+    _checkMapper(found, method, clause, found.parameters, found.body);
   }
 
   void _function(SimpleIdentifier identifier, Clause clause) {
@@ -470,10 +481,10 @@ final class ListTransfer(
         'Use a top-level $symbol switching directly on its input.',
       );
     }
-    _checkImported(match, symbol, clause, f.parameters, f.body);
+    _checkMapper(match, symbol, clause, f.parameters, f.body);
   }
 
-  void _checkImported(
+  void _checkMapper(
     AnnotatedNode mapper,
     String method,
     Clause clause,
@@ -482,6 +493,23 @@ final class ListTransfer(
   ) {
     try {
       checkMapping(mapper, method, clause, parameters, body);
+      // Earlier guards on a supertype can silently intercept an item
+      // even with a perfectly formed arm for the requested case.
+      final type = readCase(clause).type;
+      final selection = directReturn(body) as SwitchExpression;
+      for (final arm in selection.cases) {
+        final pattern = arm.guardedPattern.pattern;
+        if (pattern is ObjectPattern) {
+          final other = pattern.type.toSource();
+          if (other == type) break;
+          if (_types.containsKey(other) &&
+              !_types[type]!.contains(other) &&
+              !_types[other]!.contains(type)) {
+            continue;
+          }
+        }
+        unsupported(arm.offset, 'An earlier pattern may intercept $type.');
+      }
     } on Problem catch (issue) {
       final unit = mapper.root as CompilationUnit;
       final uri = _models._cache.entries

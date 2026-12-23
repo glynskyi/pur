@@ -18,7 +18,7 @@ import 'transformer.dart';
 ///
 /// The analyzer parses a single file. Run `dart analyze` separately for type
 /// checking. [path] is used for diagnostics and need not exist on disk.
-/// For collection totals, [imports] maps direct import URI strings to model
+/// For collection and mapper rules, [imports] maps direct import URIs to
 /// source text. No files are read by this API.
 ContractReport checkContracts(
   String source, {

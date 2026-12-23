@@ -1,3 +1,15 @@
+## 0.7.0
+
+- Check a named `when` or `maybeWhen` callback with `@ensures case`. Match
+  fields of its payload even when the callback parameter is renamed.
+- Follow one variant through a returned list, including `whereType`, `map`,
+  `nonNulls`, `mapNotNull` and supported collection extensions. Diagnostics
+  identify the caller and the failing switch in a directly imported mapper.
+- Require a final `return View(...)` in `@sequence`. Match ordered spreads,
+  addition and a chained receiver. Allow conditional setup before a final
+  `try` and wrap long calls across documentation lines.
+- Add runnable cases for missing parcels and events at midnight.
+
 ## 0.6.0
 
 - Check group labels alongside totals. A rule such as

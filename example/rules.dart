@@ -16,6 +16,18 @@ int stockAfterReservation(int available, int requested) {
 /// @ensures wanted < 1 || wanted > 100 || result == wanted
 int pageSize(int wanted) => wanted < 1 ? 1 : (wanted > 100 ? 100 : wanted);
 
+/// Count the windows containing this event. Use actual timestamps for the
+/// three boundaries so the two days can have different lengths.
+///
+/// @requires start < split && split < end
+/// @requires start <= time && time < end
+/// @ensures result == 1
+int matchingWindows(int time, int start, int split, int end) {
+  final first = start <= time && time < split ? 1 : 0;
+  final second = split <= time && time < end ? 1 : 0;
+  return first + second;
+}
+
 /// The free tier cannot accidentally gain team access via a seat count.
 ///
 /// @requires seats >= 0

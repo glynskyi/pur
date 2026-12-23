@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 
 import '../example/composition.dart';
 import '../example/collections.dart';
+import '../example/delivery.dart' as delivery;
 import '../example/errors.dart';
 import '../example/events.dart';
 import '../example/main.dart' as invoices;
@@ -21,7 +22,22 @@ void main() {
       expect(report.issues, isEmpty);
       count += report.clauses;
     }
-    expect(count, 59);
+    expect(count, 65);
+  });
+
+  test('only pending parcels disappear, and earlier updates stay last', () {
+    final old = delivery.Update('first', 'old');
+    final batch = [
+      delivery.Response(delivery.Parcel('second', 'new')),
+      delivery.Response(null),
+      delivery.Response(delivery.Parcel('third', 'last')),
+    ];
+    final result = delivery.timeline(batch, [old]);
+    expect(result.history.map((u) => (u.orderId, u.tracking)), [
+      ('second', 'new'),
+      ('third', 'last'),
+      ('first', 'old'),
+    ]);
   });
 
   test('the retry link belongs to the mapped failure view', () {
@@ -66,6 +82,23 @@ void main() {
         .replaceFirst('return 0;', 'return subtotal - coupon;');
     final issue = checkContracts(code).issues.single;
     expect(issue.message, contains('subtotal=0, coupon=1, result=-1'));
+  });
+
+  test('the day boundary must belong to exactly one window', () {
+    for (final time in [0, 22, 23, 24, 47]) {
+      expect(matchingWindows(time, 0, 23, 48), 1);
+    }
+    final rules = File('example/rules.dart').readAsStringSync();
+    for (final (before, after, count) in [
+      ('split <= time', 'split < time', 0),
+      ('time < split', 'time <= split', 2),
+    ]) {
+      final issue = checkContracts(rules.replaceFirst(before, after))
+          .issues
+          .single;
+      expect(issue.code, 'ensures_failed');
+      expect(issue.message, contains('result=$count'));
+    }
   });
 
   test('business boundaries', () {

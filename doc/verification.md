@@ -13,7 +13,7 @@ when adding rules. Use `--check-lock` to protect existing ones.
 
 The checker assumes well-typed Dart and ordinary, unshadowed core and library
 names. For [list contracts](collections.md) it also reads selected model
-declarations from direct imports. There is no general resolution of types,
+and mapper declarations from direct imports. There is no general resolution of types,
 inheritance, aliases or overloaded operators. Run static analysis separately. Unmarked callers, overrides and
 other event registrations need their own contracts or tests.
 
@@ -113,6 +113,8 @@ scopes for try blocks and generators below.
 ```
 
 - Each `/// ->` immediately after a sequence continues the same rule.
+  You can also wrap a call or list after `(`, `[` or a comma with another
+  `///` line.
   The lock records the joined text, including arguments.
 - `item =` binds the result of that call to its eager `final` local on each
   path. The label is local to this rule and must occur later as a value.
@@ -126,14 +128,28 @@ scopes for try blocks and generators below.
 - A bare step such as `emit` ignores its arguments. Parentheses require
   the exact positional count, positional order and set of named keys.
   Named argument order is irrelevant. `_` accepts any one expression.
-  Patterns can include property reads, simple literals, `==`, `!=` and
+  Patterns can include property reads, simple literals, `==`, `!=`, `+` and
   nested calls, including a shorthand factory such as `emit(.ready(data))`.
   Their structure must match, even if a different expression
   computes the same value. Type arguments and `const` on actual calls do
   not establish a type guarantee.
+- End with `return View(items)` or `return await load(id)` to require that
+  exact call as a return expression on every normal exit. An expression
+  body counts. Storing the call and returning a local fails. A return step
+  requires parentheses and cannot be captured or combined with `yield`.
+- To check a list, write `View([...newItems, ...oldItems])`. Only nonempty
+  lists consisting entirely of unconditional spreads are supported in the
+  pattern. The order and number have to match. For `emit(View(_ + feed.history))`
+  only the right operand is constrained. This checks syntax, without
+  inspecting the implementation of `+` or the contents of either list.
+- A step can monitor one call on another call such as
+  `batch.map(decode).toList()`. The receiver `batch.map(decode)` is matched
+  by its normalized source spelling, including `decode`. Use labels and
+  wildcards in arguments of the outer call only.
 - `@sequence try ...` starts at the body of the final top-level `try` with
-  catches and no `finally`. Simple setup and a guard such as `if (busy)
-  return;` may precede it. Setup, paths that skip the block and catch
+  catches and no `finally`. Simple setup, an optional loading block with
+  eager locals and calls, or a guard such as `if (busy) return;` may precede it.
+  Setup, paths that skip the block and catch
   handlers are outside this rule. Use `@emits catch`, `@awaits` or a typed
   `@on` policy where appropriate.
 - For an `async*` method include a `yield label` step for each emission.
@@ -177,6 +193,47 @@ is reachable, that cases are disjoint, or that a factory preserves its
 arguments. Use the analyzer to check exhaustiveness and types. Use tests to
 check the constructed value and any upstream filtering. A case clause
 cannot substitute for a numeric postcondition in a verified helper.
+
+### Following a variant through a list
+
+The [parcel example](../example/delivery.dart) uses three independent
+contracts. Each checks a different declaration.
+
+1. A decoder directly returns `response.when(...)` or `response.maybeWhen(...)`
+   on its only parameter. The name in `@ensures case shipped() => Shipped(id)`
+   selects the named callback `shipped`. Its one positional parameter can
+   have any name. The expected `id` matches a read from that parameter.
+   The callback must return a single expression synchronously. The dispatch
+   implementation and `orElse` are outside the check.
+2. A synchronous `List<Output>` function takes a `List<Input>` first. The
+   case name now selects an input type. For example, `@ensures case Shipped()
+   => Update(id)` requires one returned mapping for `Shipped`. Use the root
+   type or a variant of a simple sealed class hierarchy in a single library
+   file. The mapper must switch on that item, either inline, in a top-level
+   function, or in a method switching on `this`. An earlier pattern that
+   might intercept the case is unsupported. A missing arm, a branch that
+   can return `null` or a different argument fails the check.
+3. Use a separate `@sequence` to connect the decoder call, list call and
+   returned view. Another rule can check the value passed to `emit`.
+
+The list may use `map`, `map(...).nonNulls.toList()` or `mapNotNull`,
+optionally after `whereType<T>()`. Pur also follows a typed collection
+extension returning that filter and mapping, optionally via a private
+generic helper that receives the mapper. Use eager final locals and a
+single return. Combine groups using unconditional spreads or
+`[a, b].expand((g) => g).toList()`. The selected case must reach the
+returned collection through one branch. Filtering it again, leaving the
+group out or including it twice fails. A disjoint group can have its own
+transformations. Add a clause for each variant that needs protection.
+
+The CLI and builder read direct, unprefixed local imports under `lib/`
+without `show`, `hide` or conditional imports. With `checkContracts`, pass
+`imports: {'models.dart': modelSource}` using the exact import URI. Use
+unambiguous declarations and the usual meanings of the collection methods.
+Pur assumes stable fields, no side effects on the data, no overriding of
+the selected mapper and normal completion. It does not resolve dynamic
+dispatch, prove library implementations or inspect arbitrary predicates
+such as time filters. Test the entire path with actual payloads as well.
 
 ### Error and event policies
 

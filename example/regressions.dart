@@ -8,21 +8,15 @@ void main() {
   String read(String name) =>
       File.fromUri(Platform.script.resolve(name)).readAsStringSync();
 
-  void check(
-    String path,
-    String title,
-    String source, {
-    bool shouldFail = false,
-  }) {
+  void check(String path, String title, String source, {String? failure}) {
     final report = checkContracts(source, path: path);
     if (report.clauses == 0 ||
-        (shouldFail
-            ? report.issues.length != 1 ||
-                  report.issues.single.code != 'mapping_failed'
+        (failure != null
+            ? report.issues.length != 1 || report.issues.single.code != failure
             : !report.passed)) {
       throw StateError('Unexpected result for $title. ${report.issues}');
     }
-    print('$title — ${shouldFail ? report.issues.single : "passed"}');
+    print('$title — ${failure != null ? report.issues.single : "passed"}');
   }
 
   final catalog = read('errors.dart');
@@ -31,7 +25,25 @@ void main() {
     'errors.dart',
     'Check the wrong view before offering retry',
     catalog.replaceFirst('if (view is RetryView)', 'if (view is Products)'),
-    shouldFail: true,
+    failure: 'mapping_failed',
+  );
+
+  final rules = read('rules.dart');
+  check('rules.dart', 'Adjacent time windows', rules);
+  check(
+    'rules.dart',
+    'Exclude midnight from both days',
+    rules.replaceFirst('split <= time', 'split < time'),
+    failure: 'ensures_failed',
+  );
+
+  final delivery = read('delivery.dart');
+  check('delivery.dart', 'Original parcel timeline', delivery);
+  check(
+    'delivery.dart',
+    'Drop a shipped parcel before filtering nulls',
+    delivery.replaceFirst('=> Update(orderId, tracking),', '=> null,'),
+    failure: 'mapping_failed',
   );
 
   final sales = read('collections.dart');
@@ -53,6 +65,6 @@ void main() {
     'collections.dart',
     'Same swap with label rules',
     swapped,
-    shouldFail: true,
+    failure: 'mapping_failed',
   );
 }

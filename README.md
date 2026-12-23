@@ -63,6 +63,7 @@ Put one directive per documentation line, above any annotations such as
 | The chart is shifted by one | `@ensures result[i].slot == i + 1` | The label of each item in a counted loop |
 | A report loses bookings | `@ensures result.sum(occupied) == input.sum(seats)` | Each input contributes its seat count once |
 | Revenue goes to the wrong channel | `@ensures case Online() => Revenue(channel: .web)` | The enum group selected for an input and the field stored in the output |
+| A nullable mapper drops a parcel | `@ensures case Shipped() => Update(orderId, tracking)` | One returned mapping for that variant, including the fields passed to the constructor |
 | Two enum members share a wire code | `@unique` | Distinct integers across the entire enum |
 | A higher setting lowers the output | `@increasing` | Strictly increasing integer getter in declaration order |
 | A write completes too late | `@sequence await api.save -> await cache.put -> notify` | Order, count and explicit awaits on normal paths |
@@ -72,6 +73,49 @@ Put one directive per documentation line, above any annotations such as
 | A timeout becomes an empty success | `@on TimeoutException from api.fetch -> return Failure` | Protected await and explicit exits of the typed handler |
 | Edits start running concurrently | `@transformer Edit sequential` | One direct `on<Edit>` registration with the named transformer |
 | A failed refresh shows stale data | `@emits catch Loading -> Failed` | Named states emitted by the catch path, paired with a normal path rule |
+
+### Where did a parcel go?
+
+An API can return both shipped and pending orders. Filtering out pending
+orders is intentional. Returning `null` for a shipped parcel also compiles,
+and `nonNulls` quietly removes the evidence. Put the rule on the list that
+the repository returns.
+
+```dart
+/// @ensures case Shipped() => Update(orderId, tracking)
+List<Update> updates(List<Event> events) =>
+    events.map(toUpdate).nonNulls.toList();
+
+Update? toUpdate(Event event) => switch (event) {
+  Shipped(:final orderId, :final tracking) => Update(orderId, tracking),
+  Pending() => null,
+};
+```
+
+Try changing the first arm to `null`. Pur points at the list transformation
+and identifies the failing mapper, including its source location when it
+lives in a direct local import. Swapping the two string fields also fails.
+
+The [complete example](example/delivery.dart) checks two more places where
+data can disappear. On the decoder, `@ensures case shipped() => Shipped(orderId,
+tracking)` checks the named `when` callback. At the repository boundary,
+require a return with the new updates first.
+
+```dart
+/// @sequence events = batch.map(decode).toList()
+/// -> recent = updates(events)
+/// -> return Timeline([...recent, ...older])
+Timeline timeline(List<Response> batch, List<Update> older) {
+  final decoded = batch.map(decode).toList();
+  final incoming = updates(decoded);
+  return Timeline([...incoming, ...older]);
+}
+```
+
+Constructing the right timeline and returning a different one fails.
+These [structural checks](doc/verification.md#following-a-variant-through-a-list)
+apply at each annotated boundary. Test the complete path with representative
+responses, including required and intentionally filtered events.
 
 ### Lists and grouped totals
 
@@ -138,6 +182,13 @@ sum passes. With the case rules, Pur reports `expected Online under
 Channel.web, found it under Channel.shop`. No external solver is needed.
 
 ### Scalar value contracts
+
+An event at midnight should appear in exactly one day. In
+[rules.dart](example/rules.dart), `matchingWindows` counts the intervals
+that include an event. The three bounds can be any ordered timestamps,
+even on days of different lengths. Changing `split <= time` to `split < time`
+excludes the boundary from both intervals. Run `dart run example/regressions.dart`
+to see Pur find `time=0, start=-1, split=0, end=1, result=0`.
 
 Start with a small, synchronous business rule. Use explicit `int`, `bool` or same-file enum
 types, final locals, `if`, early returns, ternaries, comparisons, boolean
@@ -379,10 +430,11 @@ Running `flutter build` by itself does not invoke this checker.
 | Examples | Cases |
 | --- | --- |
 | [Invoice](example/main.dart) | Coupon redemption |
-| [Business rules](example/rules.dart) | Stock reservation, page limits, team access, retry backoff, delivery estimates |
+| [Business rules](example/rules.dart) | Stock reservation, page limits, adjacent time windows, team access, retry backoff, delivery estimates |
 | [Composition](example/composition.dart) | Credit checks across calls, alert severity escalation |
 | [Collections](example/collections.dart) | Printed quantities, seat totals, enum labels, sales channels, hourly revenue |
-| [Detect regressions](example/regressions.dart) | Swap two groups and check the wrong view before offering retry |
+| [Parcel tracking](example/delivery.dart) | Decode a response, filter pending orders and return the updated timeline |
+| [Detect regressions](example/regressions.dart) | Drop a parcel, miss midnight, swap groups or offer retry on the wrong view |
 | [SMT solver](example/solver.dart) | Verify a line total and find an overcharged order |
 | [Workflows](example/workflows.dart) | Cache update, local deletion, optimistic save, cache-first stream |
 | [Repository errors](example/errors.dart) | Failure value, domain exception, rethrow, mapping a result to a view and retry route |
