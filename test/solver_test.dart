@@ -7,6 +7,7 @@ import 'package:pur/pur.dart';
 import 'package:test/test.dart';
 
 import '../example/solver.dart' as orders;
+import 'bucket_fixture.dart' as bucket_cases;
 
 const _debit = '''
 /// @requires amount >= 0 && amount <= credit
@@ -114,6 +115,18 @@ done
         tearDown(() async {
           await session.close();
         });
+        test(
+          'checks bucket coverage and returns a concrete missing key',
+          () async {
+            final good = await session.check(bucket_cases.daily);
+            expect(good.issues, isEmpty);
+            expect(session.queries, 3);
+            final bad = await session.check(
+              bucket_cases.daily.replaceFirst('d <= 31', 'd < 31'),
+            );
+            expect(bad.issues.single.message, contains('day=31'));
+          },
+        );
         test(
           'proves an order total and checks a counterexample to overbilling',
           () async {

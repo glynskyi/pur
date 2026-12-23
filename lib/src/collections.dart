@@ -3,9 +3,12 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 
 import 'clause.dart';
+import 'decisions.dart';
 import 'imports.dart';
+import 'integer.dart';
 import 'invocations.dart';
 
+part 'list_buckets.dart';
 part 'list_loop.dart';
 part 'list_models.dart';
 part 'list_partition.dart';
@@ -52,15 +55,24 @@ final class ListProof(
   final FormalParameterList? parameters,
   final FunctionBody body,
   final Map<String, String> imports,
+  final Decisions decisions,
 ) {
   late final _loop = _Loop.read(body);
   late final _models = _Models(node, imports);
+  Clause? _domain;
+  bool _usedDomain = false;
 
   void check(List<Clause> clauses) {
     if (body.isAsynchronous || body.isGenerator) {
       unsupported(body.offset, '$name: return a List synchronously.');
     }
-    for (final clause in clauses) {
+    for (final pre in clauses.where((c) => c.kind == 'requires')) {
+      if (_domain != null) {
+        unsupported(pre.offset, 'Use one every clause for the group key.');
+      }
+      _domain = pre;
+    }
+    for (final clause in clauses.where((c) => c.kind != 'requires')) {
       if (clause.kind != 'ensures') {
         unsupported(clause.offset, '$name: expected a List postcondition.');
       }
@@ -83,11 +95,19 @@ final class ListProof(
             '$name: expected $expected items, found $count.',
           );
         }
+      } else if (left is PropertyAccess && left.target is IndexExpression) {
+        _checkIndex(left, right, clause.offset);
       } else if (left is MethodInvocation && left.methodName.name == 'sum') {
         _checkSum(clause, left, right);
       } else {
         unsupported(clause.offset, '$name: unsupported List postcondition.');
       }
+    }
+    if (_domain != null && !_usedDomain) {
+      unsupported(
+        _domain!.offset,
+        'A list precondition needs a matching bucket total.',
+      );
     }
   }
 

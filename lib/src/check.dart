@@ -249,17 +249,20 @@ final class _Checker(
       }
     }
     if (values.isEmpty) return;
-    if (returnsList(node)) {
-      try {
-        ListProof(node, name, parameters, body, imports).check(values);
-      } on Problem catch (error) {
-        report(error);
-      }
-      return;
-    }
     proofs.add((decisions) {
       try {
-        Proof(node, name, decisions).check(parameters, body, values);
+        if (returnsList(node)) {
+          ListProof(
+            node,
+            name,
+            parameters,
+            body,
+            imports,
+            decisions,
+          ).check(values);
+        } else {
+          Proof(node, name, decisions).check(parameters, body, values);
+        }
       } on Problem catch (error) {
         report(error);
       } on Inconclusive catch (error) {

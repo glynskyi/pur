@@ -110,8 +110,12 @@ extension on ListProof {
     final inputType = _inputType(input.list, clause.offset);
     _models.requireInt(inputType, input.fields.single);
     final result = _directResult(body);
-    if (result == null || out.fields.length != 1) {
-      unsupported(body.offset, 'Expected a direct list transformation.');
+    if (result == null) {
+      _buckets(input, out.fields);
+      return;
+    }
+    if (out.fields.length != 1) {
+      unsupported(clause.offset, 'Only counted loops support a nested total.');
     }
     _flat(result, input, out.fields.single);
   }
