@@ -158,12 +158,15 @@ final class _Checker(
       switch (clause.kind) {
         case 'requires' || 'ensures' || 'unique' || 'increasing':
           values.add(clause);
-        case 'sequence' || 'on':
+        case 'sequence' || 'on' || 'awaits':
           try {
-            if (clause.kind == 'sequence') {
-              Sequence(name, clause).check(body);
-            } else {
-              ErrorPolicy(name, clause).check(body);
+            switch (clause.kind) {
+              case 'awaits':
+                checkAwaits(name, clause, body);
+              case 'sequence':
+                Sequence(name, clause).check(body);
+              case 'on':
+                ErrorPolicy(name, clause).check(body);
             }
           } on Problem catch (error) {
             report(error);

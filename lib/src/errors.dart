@@ -2,11 +2,11 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 
 import 'clause.dart';
+import 'invocations.dart';
 import 'sequence.dart';
 
-const _path = r'[a-zA-Z_$][\w$]*(?:\.[a-zA-Z_$][\w$]*)*';
 final _policy = RegExp(
-  '^($_path) from ($_path) -> (rethrow|(?:return|throw) $_path)\$',
+  '^($callPath) from ($callPath) -> (rethrow|(?:return|throw) \\.?$callPath)\$',
 );
 
 /// Check a specific async call and the exits of its typed handler. No claims
@@ -48,6 +48,7 @@ final class ErrorPolicy(final String name, final Clause clause) {
     Sequence(
       name,
       Clause(clause.offset, 'sequence', 'await $call'),
+      allowResultWrapper: true,
     ).checkBlock(guarded.body);
     for (final handler in guarded.catchClauses) {
       final caught = handler.exceptionType?.toSource();
@@ -114,22 +115,7 @@ final class ErrorPolicy(final String name, final Clause clause) {
 
   void _terminal(String kind, Expression? expression, int offset) {
     expression?.accept(_NoThrows());
-    final target = switch (expression) {
-      MethodInvocation(
-        isNullAware: false,
-        isCascaded: false,
-        :final target,
-        :final methodName,
-      ) =>
-        [if (target != null) target.toSource(), methodName.name].join('.'),
-      InstanceCreationExpression(:final constructorName) => [
-        if (constructorName.type.importPrefix case final prefix?)
-          prefix.name.lexeme,
-        constructorName.type.name.lexeme,
-        if (constructorName.name case final id?) id.name,
-      ].join('.'),
-      _ => null,
-    };
+    final target = invocationName(expression);
     if (target == null || '$kind $target' != expected) {
       _wrong(offset, '$kind ${expression?.toSource() ?? ""}'.trim());
     }

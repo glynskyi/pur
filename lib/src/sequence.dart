@@ -2,6 +2,7 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 
 import 'clause.dart';
+import 'invocations.dart';
 
 final _step = RegExp(r'^(?:await )?[a-zA-Z_$][\w$]*(?:\.[a-zA-Z_$][\w$]*)*$');
 
@@ -28,7 +29,11 @@ final class _Calls(final Set<String> watched)
 
 /// Interpret a statement as a transition between sets of prefix lengths.
 /// Joining equal prefixes after a branch avoids enumerating entire traces.
-final class Sequence(final String name, final Clause clause) {
+final class Sequence(
+  final String name,
+  final Clause clause, {
+  final bool allowResultWrapper = false,
+}) {
   late final steps = clause.text.split('->').map((s) => s.trim()).toList();
   late final watched = steps.map((s) => s.replaceFirst('await ', '')).toSet();
   bool _hasExit = false;
@@ -100,7 +105,9 @@ final class Sequence(final String name, final Clause clause) {
           _rejectNested(expression);
         } else {
           _exit(
-            expression == null ? positions : _advance(expression, positions),
+            expression == null
+                ? positions
+                : _advance(expression, positions, isReturn: true),
             stmt.offset,
           );
         }
@@ -141,9 +148,29 @@ final class Sequence(final String name, final Clause clause) {
     }
   }
 
-  Set<int> _advance(Expression expr, Set<int> positions) {
+  Set<int> _advance(
+    Expression expr,
+    Set<int> positions, {
+    bool isReturn = false,
+  }) {
     final root = _unwrap(expr);
     final call = root is AwaitExpression ? _unwrap(root.expression) : root;
+    // A single eager argument of a direct result wrapper is evaluated
+    // before returning. A null-aware wrapper may skip it entirely.
+    if (isReturn &&
+        allowResultWrapper &&
+        invocationName(root) != null &&
+        !watched.contains(invocationName(root))) {
+      final arguments = switch (root) {
+        MethodInvocation(target: null, :final argumentList) => argumentList,
+        DotShorthandInvocation(:final argumentList) => argumentList,
+        _ => null,
+      };
+      if (arguments != null && arguments.arguments.length == 1) {
+        final inner = _unwrap(arguments.arguments.single.argumentExpression);
+        if (inner is AwaitExpression) return _advance(inner, positions);
+      }
+    }
     _rejectNested(root, call);
     if (call is! MethodInvocation || !watched.contains(_name(call))) {
       return positions;
@@ -165,5 +192,46 @@ final class Sequence(final String name, final Clause clause) {
       }
     }
     return {for (final n in positions) n + 1};
+  }
+}
+
+/// Check all occurrences, including conditional work and error cleanup. An
+/// await owned by a nested callback says nothing about its enclosing future.
+void checkAwaits(String name, Clause clause, FunctionBody body) {
+  final names = clause.text.split(',').map((s) => s.trim()).toSet();
+  if (names.any((s) => !_step.hasMatch(s) || s.startsWith('await '))) {
+    throw Problem(
+      clause.offset,
+      'invalid_contract',
+      'Use @awaits with call names, e.g. @awaits api.save, cache.put',
+    );
+  }
+  final calls = _Calls(names);
+  body.accept(calls);
+  final missing = {...names};
+  for (final call in calls.found) {
+    final target = _name(call);
+    missing.remove(target);
+    AstNode parent = call;
+    while (parent.parent is ParenthesizedExpression) {
+      parent = parent.parent!;
+    }
+    if (parent.parent is! AwaitExpression ||
+        call.thisOrAncestorOfType<FunctionBody>() != body ||
+        call.isCascaded ||
+        call.isNullAware) {
+      throw Problem(
+        call.offset,
+        'awaits_failed',
+        '$name: directly await $target in the annotated function, including error paths.',
+      );
+    }
+  }
+  if (missing.isNotEmpty) {
+    throw Problem(
+      clause.offset,
+      'awaits_failed',
+      '$name: no direct call to ${missing.join(", ")}.',
+    );
   }
 }
