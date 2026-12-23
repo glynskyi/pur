@@ -5,7 +5,7 @@ import 'dart:convert';
 
 import 'package:build/build.dart';
 
-import 'code_contracts.dart';
+import 'pur.dart';
 
 /// Builds cache-only reports and fails builds with contract issues.
 Builder contractBuilder(BuilderOptions options) => const _ContractBuilder();
@@ -13,7 +13,7 @@ Builder contractBuilder(BuilderOptions options) => const _ContractBuilder();
 final class const _ContractBuilder() implements Builder {
   @override
   Map<String, List<String>> get buildExtensions => const {
-    '.dart': ['.contracts.json'],
+    '.dart': ['.pur.json'],
   };
 
   @override
@@ -27,7 +27,7 @@ final class const _ContractBuilder() implements Builder {
     }
     if (report.passed) {
       await buildStep.writeAsString(
-        input.changeExtension('.contracts.json'),
+        input.changeExtension('.pur.json'),
         jsonEncode({'path': input.path, 'clauses': report.clauses}),
       );
     }

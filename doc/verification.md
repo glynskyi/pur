@@ -93,11 +93,11 @@ can affect actual scheduling.
 ## Tooling
 
 ```dart
-import 'package:code_contracts/code_contracts.dart';
+import 'package:pur/pur.dart';
 
 void main() {
   final report = checkContracts(
-    '/// @contract ensures result >= 0\nint identity(int x) => x;',
+    '/// @ensures result >= 0\nint identity(int x) => x;',
     path: 'identity.dart',
   );
   for (final issue in report.issues) {
@@ -118,7 +118,7 @@ the consuming project's `build.yaml`.
 targets:
   $default:
     builders:
-      code_contracts:
+      pur:
         generate_for:
           - lib/domain/**.dart
           - lib/data/**.dart

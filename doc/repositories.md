@@ -37,7 +37,7 @@ its message or payload is correct.
 ## When an outer layer owns recovery
 
 ```dart
-/// @contract on TimeoutException from api.fetch -> rethrow
+/// @on TimeoutException from api.fetch -> rethrow
 Future<List<String>> propagate(void Function() recordTimeout) async {
   try {
     return await api.fetch();

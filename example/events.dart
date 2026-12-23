@@ -5,7 +5,7 @@ final class AddItem(final int count);
 
 /// Keep writes in dispatch order for this event type.
 ///
-/// @contract transformer AddItem sequential
+/// @transformer AddItem sequential
 final class CartBloc(final Future<void> Function(int) persist)
     extends Bloc<AddItem, int> {
   this : super(0) {
@@ -23,7 +23,7 @@ final class Search(final String query);
 
 /// A new search replaces the previous event handler.
 ///
-/// @contract transformer Search restartable
+/// @transformer Search restartable
 final class SearchBloc(final Future<List<String>> Function(String) find)
     extends Bloc<Search, List<String>> {
   this : super(const []) {

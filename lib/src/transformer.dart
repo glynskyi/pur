@@ -15,7 +15,7 @@ void checkTransformer(ClassDeclaration node, Clause clause) {
     throw Problem(
       clause.offset,
       'invalid_contract',
-      'Use @contract transformer EventName sequential, restartable, droppable or concurrent.',
+      'Use @transformer EventName sequential, restartable, droppable or concurrent.',
     );
   }
   final event = match[1]!, policy = match[2]!;

@@ -1,8 +1,16 @@
 /// Result of checking one Dart source file.
 final class ContractReport {
   /// Creates an immutable report.
-  ContractReport(this.clauses, Iterable<ContractIssue> issues)
-    : issues = List.unmodifiableOf(issues);
+  ContractReport(
+    this.clauses,
+    Iterable<ContractIssue> issues, {
+    Iterable<String> contracts = const [],
+  }) : issues = List.unmodifiableOf(issues),
+       contracts = List.unmodifiableOf(contracts);
+
+  /// Declaration names and rules, without file or line numbers.
+  /// Only attached directives are listed. Check [passed] before baselining.
+  final List<String> contracts;
 
   /// Number of marked clauses found, including invalid ones.
   final int clauses;

@@ -11,12 +11,12 @@ import 'report.dart';
 import 'sequence.dart';
 import 'transformer.dart';
 
-/// Checks the `/// @contract` directives in [source] without executing it.
+/// Checks Pur directives such as `/// @ensures` without executing [source].
 ///
 /// The analyzer parses a single file. Run `dart analyze` separately for type
 /// checking. [path] is used for diagnostics and need not exist on disk.
 ContractReport checkContracts(String source, {String path = 'input.dart'}) {
-  if (!source.contains('@contract')) return ContractReport(0, []);
+  if (!_marker.hasMatch(source)) return ContractReport(0, []);
   final parsed = parseString(
     content: source,
     path: path,
@@ -45,31 +45,26 @@ ContractReport checkContracts(String source, {String path = 'input.dart'}) {
     token = token.next
   ) {
     for (Token? c = token.precedingComments; c != null; c = c.next) {
-      final match = _directive.firstMatch(c.lexeme);
-      if (match != null) {
-        clauses[c.offset] = Clause(
-          c.offset,
-          match[1] ?? '',
-          (match[2] ?? '').trim(),
-        );
-      }
+      final clause = readClause(c);
+      if (clause != null) clauses[c.offset] = clause;
     }
     if (token.isEof) break;
   }
   final count = clauses.length;
+  final contracts = <String>[];
   if (count == 0) return ContractReport(0, []);
   if (parsed.errors.isNotEmpty) {
     for (final error in parsed.errors) {
       report(Problem(error.offset, 'syntax', error.message));
     }
   } else {
-    parsed.unit.accept(_Checker(clauses, report));
+    parsed.unit.accept(_Checker(clauses, contracts, report));
     for (final clause in clauses.values) {
       report(
         Problem(
           clause.offset,
           'unattached',
-          'Use /// @contract on a supported declaration.',
+          'Place a /// directive above a supported declaration.',
         ),
       );
     }
@@ -79,20 +74,58 @@ ContractReport checkContracts(String source, {String path = 'input.dart'}) {
         ? a.column.compareTo(b.column)
         : a.line.compareTo(b.line),
   );
-  return ContractReport(count, issues);
+  return ContractReport(count, issues, contracts: contracts);
 }
 
-final _directive = RegExp(r'^//[/]?\s*@contract\b(?:\s+(\S+))?(.*)$');
+final _marker = RegExp(
+  r'//[/]?[ \t]*@(contract|requires?|ensures?|sequence|on|transformer)\b',
+);
+final _old = RegExp(r'^(\S+)\s*(.*)$');
+
+Clause? readClause(Token token) {
+  final match = _marker.matchAsPrefix(token.lexeme);
+  if (match == null) return null;
+  final kind = match[1]!;
+  final tail = token.lexeme.substring(match.end).trim();
+  if (kind != 'contract') return Clause(token.offset, kind, tail);
+  final legacy = _old.firstMatch(tail);
+  return Clause(token.offset, legacy?[1] ?? '', legacy?[2] ?? '');
+}
+
+String _scope(AnnotatedNode node) {
+  final owner = node.parent?.parent;
+  final name = switch (owner) {
+    ClassDeclaration() => owner.namePart.typeName.lexeme,
+    EnumDeclaration() => owner.namePart.typeName.lexeme,
+    ExtensionDeclaration() =>
+      owner.name?.lexeme ??
+          'extension on ${owner.onClause?.extendedType.toSource()}',
+    MixinDeclaration() => owner.name.lexeme,
+    ExtensionTypeDeclaration() => owner.namePart.typeName.lexeme,
+    _ => null,
+  };
+  return name == null ? '' : '$name.';
+}
 
 final class _Checker(
   final Map<int, Clause> pending,
+  final List<String> contracts,
   final void Function(Problem) report,
 ) extends RecursiveAstVisitor<void> {
-  @override
-  void visitClassDeclaration(ClassDeclaration node) {
+  Iterable<Clause> _rules(AnnotatedNode node, String name) sync* {
     for (final token in node.documentationComment?.tokens ?? <Token>[]) {
       final clause = pending.remove(token.offset);
       if (clause == null) continue;
+      contracts.add(
+        '${_scope(node)}$name @${clause.kind} ${clause.text}'.trimRight(),
+      );
+      yield clause;
+    }
+  }
+
+  @override
+  void visitClassDeclaration(ClassDeclaration node) {
+    for (final clause in _rules(node, node.namePart.typeName.lexeme)) {
       if (clause.kind != 'transformer') {
         report(
           Problem(
@@ -136,9 +169,7 @@ final class _Checker(
     FunctionBody body,
   ) {
     final values = <Clause>[];
-    for (final token in node.documentationComment?.tokens ?? <Token>[]) {
-      final clause = pending.remove(token.offset);
-      if (clause == null) continue;
+    for (final clause in _rules(node, name)) {
       switch (clause.kind) {
         case 'requires' || 'ensures':
           values.add(clause);
@@ -157,7 +188,7 @@ final class _Checker(
             Problem(
               clause.offset,
               'invalid_contract',
-              'Unknown @contract directive "${clause.kind}".',
+              'Unknown contract directive "@${clause.kind}".',
             ),
           );
       }

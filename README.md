@@ -1,4 +1,4 @@
-# code_contracts
+# pur
 
 Catch a negative invoice, a missing `await` or a changed BLoC transformer before
 shipping. Write a rule next to a Dart declaration and check it from the CLI or
@@ -14,22 +14,22 @@ A coupon can bring an invoice down to zero. It should never turn the invoice
 into credit. Put this in `lib/billing.dart`, with amounts in cents.
 
 ```dart
-/// @contract requires subtotal >= 0 && coupon >= 0
-/// @contract ensures result >= 0 && result <= subtotal
-/// @contract ensures coupon >= subtotal || result == subtotal - coupon
-/// @contract ensures coupon < subtotal || result == 0
+/// @requires subtotal >= 0 && coupon >= 0
+/// @ensures result >= 0 && result <= subtotal
+/// @ensures coupon >= subtotal || result == subtotal - coupon
+/// @ensures coupon < subtotal || result == 0
 int amountDue(int subtotal, int coupon) {
   if (coupon >= subtotal) return 0;
   return subtotal - coupon;
 }
 ```
 
-Use Dart 3.14 or later. In a Flutter app, use `flutter pub add dev:code_contracts`
+Use Dart 3.14 or later. In a Flutter app, use `flutter pub add dev:pur`
 for installation.
 
 ```sh
-dart pub add dev:code_contracts
-dart run code_contracts --require-contracts lib/billing.dart
+dart pub add dev:pur
+dart run pur --require-contracts lib/billing.dart
 ```
 
 Try removing the `if`. The next check exits with code 1 and gives you a
@@ -73,7 +73,7 @@ floating point, loops, mutable state, or other function calls.
 ### Repositories and use cases
 
 ```dart
-/// @contract sequence await api.save -> await cache.put -> notify
+/// @sequence await api.save -> await cache.put -> notify
 Future<void> save(String draft, void Function() notify) async {
   final saved = await api.save(draft);
   await cache.put(saved);
@@ -94,7 +94,7 @@ an outer layer owns recovery. Make the policy for a specific failure explicit
 either way.
 
 ```dart
-/// @contract on TimeoutException from api.fetch -> return Failure
+/// @on TimeoutException from api.fetch -> return Failure
 Future<Result<List<String>>> asResult() async {
   try {
     final products = await api.fetch();
@@ -114,7 +114,7 @@ See [three implementations](example/errors.dart) and the
 
 ### BLoC
 
-Put `/// @contract transformer AddItem sequential` on the class. The checker
+Put `/// @transformer AddItem sequential` on the class. The checker
 looks for `on<AddItem>(..., transformer: sequential())` in the constructor.
 It understands direct imports of
 [bloc_concurrency](https://pub.dev/packages/bloc_concurrency), including
@@ -128,7 +128,7 @@ type when writes must share a queue, and test the actual scheduling.
 
 ```sh
 dart analyze
-dart run code_contracts --require-contracts
+dart run pur --require-contracts
 dart test
 ```
 
@@ -154,10 +154,10 @@ Running `flutter build` by itself does not invoke this checker.
 | [Repository errors](example/errors.dart) | Failure value, domain exception, rethrow |
 | [BLoC](example/events.dart) | Ordered cart writes, latest search wins |
 
-From a checkout run `dart pub get`, `dart run code_contracts --require-contracts example`
+From a checkout run `dart pub get`, `dart run pur --require-contracts example`
 and `dart test`. For Codex, copy the repository's
-[optional skill](https://github.com/glynskyi/code_contracts/tree/main/skills/code-contracts)
-into `.agents/skills/code-contracts/` in your project.
+[optional skill](https://github.com/glynskyi/pur/tree/main/skills/pur)
+into `.agents/skills/pur/` in your project.
 
 ## Scope and inspiration
 

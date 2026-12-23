@@ -11,7 +11,7 @@ abstract interface class NotesCache {
 final class Notes(final NotesApi api, final NotesCache cache) {
   /// Cache the server's canonical text before notifying observers.
   ///
-  /// @contract sequence await api.save -> await cache.put -> notify
+  /// @sequence await api.save -> await cache.put -> notify
   Future<void> save(String draft, void Function() notify) async {
     final saved = await api.save(draft);
     await cache.put(saved);
@@ -20,7 +20,7 @@ final class Notes(final NotesApi api, final NotesCache cache) {
 
   /// Both local-only and synced notes must leave the cache.
   ///
-  /// @contract sequence await cache.evict
+  /// @sequence await cache.evict
   Future<void> remove(String id, {required bool synced}) async {
     if (synced) await api.delete(id);
     await cache.evict(id);
@@ -28,7 +28,7 @@ final class Notes(final NotesApi api, final NotesCache cache) {
 
   /// Notify the UI before waiting for the remote save.
   ///
-  /// @contract sequence showDraft -> await api.save
+  /// @sequence showDraft -> await api.save
   Future<String> optimisticSave(
     String draft,
     void Function(String) showDraft,

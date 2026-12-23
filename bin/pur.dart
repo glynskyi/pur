@@ -1,0 +1,168 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:pur/pur.dart';
+import 'package:path/path.dart' as p;
+
+const _usage = '''
+Usage: dart run pur [options] [files or directories...]
+Scans lib/ by default. Directories are searched recursively.
+  --json             Print a machine-readable report
+  --list             Include the contracts found by the scan
+  --write-lock       Save passing contracts to pur.lock
+  --check-lock       Fail if contracts differ from pur.lock
+  --require-contracts Fail if no contract clauses are found
+  -h, --help         Print this help
+''';
+
+void main(List<String> args) {
+  if (args.contains('--help') || args.contains('-h')) {
+    stdout.write(_usage);
+    return;
+  }
+  final paths = <String>[];
+  final write = args.contains('--write-lock');
+  final check = args.contains('--check-lock');
+  if (write && check) {
+    stderr.writeln('Choose either --write-lock or --check-lock.');
+    exitCode = 64;
+    return;
+  }
+  for (final arg in args) {
+    if (const {
+      '--json',
+      '--require-contracts',
+      '--list',
+      '--write-lock',
+      '--check-lock',
+    }.contains(arg)) {
+      continue;
+    }
+    if (arg.startsWith('-')) {
+      stderr.writeln('Unknown option $arg\n$_usage');
+      exitCode = 64;
+      return;
+    }
+    paths.add(arg);
+  }
+  try {
+    final files = <String>{};
+    for (final path in paths.isEmpty ? ['lib'] : paths) {
+      if (File(path).existsSync() && path.endsWith('.dart')) {
+        files.add(p.normalize(p.absolute(path)));
+      } else if (Directory(path).existsSync()) {
+        _collect(Directory(path), files);
+      } else {
+        throw FileSystemException('Expected a Dart file or directory', path);
+      }
+    }
+    final issues = <ContractIssue>[];
+    final contracts = <String>[];
+    var clauses = 0;
+    for (final path in files.toList()..sort()) {
+      final report = checkContracts(
+        File(path).readAsStringSync(),
+        path: p.relative(path),
+      );
+      clauses += report.clauses;
+      final file = p.relative(path).split(p.separator).join('/');
+      contracts.addAll(report.contracts.map((c) => '$file :: $c'));
+      issues.addAll(report.issues);
+    }
+    contracts.sort();
+    final empty =
+        (write || check || args.contains('--require-contracts')) &&
+        clauses == 0;
+    if ((write || check) && issues.isEmpty && !(write && empty)) {
+      issues.addAll(_lock(contracts, write: write));
+    }
+    if (empty || issues.isNotEmpty) exitCode = 1;
+    if (args.contains('--json')) {
+      stdout.writeln(
+        jsonEncode({
+          'files': files.length,
+          'clauses': clauses,
+          'passed': exitCode == 0,
+          if (args.contains('--list')) 'contracts': contracts,
+          'issues': issues,
+        }),
+      );
+    } else {
+      if (args.contains('--list')) contracts.forEach(stdout.writeln);
+      issues.forEach(stderr.writeln);
+      if (empty) stderr.writeln('No contract clauses found.');
+      stdout.writeln(
+        '$clauses clauses in ${files.length} Dart files, ${issues.length} issues.',
+      );
+    }
+  } on FileSystemException catch (error) {
+    stderr.writeln(error);
+    exitCode = 66;
+  }
+}
+
+const _header = '# Pur contracts v1';
+
+List<ContractIssue> _lock(List<String> actual, {required bool write}) {
+  final file = File('pur.lock');
+  final exists = file.existsSync();
+  final previous = exists ? file.readAsLinesSync() : <String>[];
+  if (FileSystemEntity.isLinkSync(file.path) ||
+      (exists && (previous.isEmpty || previous.first != _header))) {
+    throw FileSystemException('Expected a regular Pur lock file', file.path);
+  }
+  if (write) {
+    file.writeAsStringSync([_header, ...actual, ''].join('\n'));
+    return [];
+  }
+  if (!exists) {
+    throw FileSystemException('Run pur --write-lock first', file.path);
+  }
+  // Count duplicates as separate rules, but ignore their source order.
+  final unmatched = <String, List<int>>{};
+  for (var i = 1; i < previous.length; i++) {
+    (unmatched[previous[i]] ??= []).add(i + 1);
+  }
+  final issues = <ContractIssue>[];
+  for (final current in actual) {
+    final lines = unmatched[current];
+    if (lines == null || lines.isEmpty) {
+      issues.add(
+        ContractIssue(
+          path: file.path,
+          line: 1,
+          column: 1,
+          code: 'contract_added',
+          message: 'New or changed rule: $current',
+        ),
+      );
+    } else {
+      lines.removeLast();
+    }
+  }
+  for (final entry in unmatched.entries) {
+    for (final line in entry.value) {
+      issues.add(
+        ContractIssue(
+          path: file.path,
+          line: line,
+          column: 1,
+          code: 'contract_removed',
+          message: 'Missing or changed rule: ${entry.key}',
+        ),
+      );
+    }
+  }
+  return issues;
+}
+
+void _collect(Directory directory, Set<String> paths) {
+  for (final entry in directory.listSync(followLinks: false)) {
+    if (entry is Directory) {
+      final name = p.basename(entry.path);
+      if (!name.startsWith('.') && name != 'build') _collect(entry, paths);
+    } else if (entry is File && entry.path.endsWith('.dart')) {
+      paths.add(p.normalize(entry.absolute.path));
+    }
+  }
+}

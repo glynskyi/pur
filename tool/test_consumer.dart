@@ -29,21 +29,27 @@ publish_to: none
 environment:
   sdk: ^3.14.0
 dev_dependencies:
-  code_contracts:
+  pur:
     path: ${jsonEncode(Directory.current.path)}
   build_runner: ^2.16.2
 ''');
     final source = File('${root.path}/lib/src/policy.dart')
       ..createSync(recursive: true);
-    const valid = '''/// @contract ensures result >= 0
+    const valid = '''/// @ensures result >= 0
 int floorAtZero(int x) => x < 0 ? 0 : x;
 ''';
     const build = ['run', 'build_runner', 'build'];
-    const cli = ['run', 'code_contracts', '--require-contracts'];
+    const cli = ['run', 'pur', '--require-contracts'];
     await run(['pub', 'get', ...args]);
-    await run(cli, failure: 'No /// @contract');
+    await run(cli, failure: 'No contract');
     source.writeAsStringSync(valid);
     await run(cli);
+    await run([...cli, '--write-lock']);
+    source.writeAsStringSync('\n$valid');
+    await run([...cli, '--check-lock']);
+    source.writeAsStringSync(valid.replaceFirst('>= 0', '>= -1'));
+    await run([...cli, '--check-lock'], failure: 'contract_removed');
+    source.writeAsStringSync(valid);
     await run(build);
     source.writeAsStringSync(valid.replaceFirst('>= 0', '> 0'));
     final json = await run([...cli, '--json'], failure: 'ensures_failed');

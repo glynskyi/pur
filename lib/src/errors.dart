@@ -20,7 +20,7 @@ final class ErrorPolicy(final String name, final Clause clause) {
       throw Problem(
         clause.offset,
         'invalid_contract',
-        'Use @contract on ExceptionType from api.call -> return Failure, throw DomainError or rethrow.',
+        'Use @on ExceptionType from api.call -> return Failure, throw DomainError or rethrow.',
       );
     }
     final type = policy[1]!, call = policy[2]!;

@@ -1,12 +1,12 @@
 // Run with dart run example/main.dart.
-// Check all examples with dart run code_contracts --require-contracts example.
+// Check all examples with dart run pur --require-contracts example.
 
 /// A coupon can reduce an invoice to zero. It cannot create credit.
 ///
-/// @contract requires subtotal >= 0 && coupon >= 0
-/// @contract ensures result >= 0 && result <= subtotal
-/// @contract ensures coupon >= subtotal || result == subtotal - coupon
-/// @contract ensures coupon < subtotal || result == 0
+/// @requires subtotal >= 0 && coupon >= 0
+/// @ensures result >= 0 && result <= subtotal
+/// @ensures coupon >= subtotal || result == subtotal - coupon
+/// @ensures coupon < subtotal || result == 0
 int amountDue(int subtotal, int coupon) {
   if (coupon >= subtotal) return 0;
   return subtotal - coupon;

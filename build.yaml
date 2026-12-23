@@ -1,8 +1,8 @@
 builders:
-  code_contracts:
-    import: "package:code_contracts/builder.dart"
+  pur:
+    import: "package:pur/builder.dart"
     builder_factories: ["contractBuilder"]
-    build_extensions: {".dart": [".contracts.json"]}
+    build_extensions: {".dart": [".pur.json"]}
     auto_apply: dependents
     build_to: cache
     defaults:

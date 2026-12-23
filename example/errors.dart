@@ -14,7 +14,7 @@ abstract interface class CatalogApi {
 final class Catalog(final CatalogApi api) {
   /// The caller can use an exhaustive switch to show a retry button.
   ///
-  /// @contract on TimeoutException from api.fetch -> return Failure
+  /// @on TimeoutException from api.fetch -> return Failure
   Future<Result<List<String>>> asResult() async {
     try {
       final products = await api.fetch();
@@ -26,7 +26,7 @@ final class Catalog(final CatalogApi api) {
 
   /// Keep transport details out of the caller's catch clause.
   ///
-  /// @contract on TimeoutException from api.fetch -> throw CatalogUnavailable
+  /// @on TimeoutException from api.fetch -> throw CatalogUnavailable
   Future<List<String>> translate() async {
     try {
       return await api.fetch();
@@ -37,7 +37,7 @@ final class Catalog(final CatalogApi api) {
 
   /// Preserve the original exception and stack for a retry policy.
   ///
-  /// @contract on TimeoutException from api.fetch -> rethrow
+  /// @on TimeoutException from api.fetch -> rethrow
   Future<List<String>> propagate(void Function() recordTimeout) async {
     try {
       return await api.fetch();

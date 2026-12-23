@@ -1,4 +1,4 @@
-import 'package:code_contracts/code_contracts.dart';
+import 'package:pur/pur.dart';
 import 'package:test/test.dart';
 
 void main() {

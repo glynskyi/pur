@@ -1,6 +1,6 @@
 import 'dart:math';
 
-import 'package:code_contracts/src/linear.dart';
+import 'package:pur/src/linear.dart';
 import 'package:test/test.dart';
 
 void main() {
