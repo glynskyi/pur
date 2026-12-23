@@ -8,6 +8,9 @@ The value checker uses symbolic execution to search for an input that breaks a
 rule. The workflow checks inspect the structure of your code. Both produce
 file and line diagnostics that can fail CI.
 
+The default checker runs entirely in Dart. For calculations such as
+`units * unitPrice`, [choose Z3 or cvc5](#products-and-smt-solvers).
+
 ## Try a coupon rule
 
 A coupon can bring an invoice down to zero. It should never turn the invoice
@@ -95,6 +98,48 @@ possible intermediate overflow, conflicting preconditions, unsupported
 operations and inconclusive checks as failures. Arithmetic in comments uses
 mathematical integers. The model does not cover JavaScript number rounding,
 floating point, loops, mutable state, recursion or calls across files.
+
+### Products and SMT solvers
+
+When both factors vary, ask a solver to check the price calculation. Pur
+treats final `int` and `bool` fields declared in a primary constructor as
+inputs to an instance getter.
+
+```dart
+class const OrderLine(final int units, final int unitPrice) {
+  /// @requires units >= 1 && units <= 100
+  /// @requires unitPrice >= 0 && unitPrice <= 5000
+  /// @ensures result == units * unitPrice
+  /// @ensures result >= 0 && result <= 500000
+  int get total => units * unitPrice;
+}
+```
+
+Save this as `lib/order_line.dart`. Install the
+[Z3](https://github.com/Z3Prover/z3/releases) or
+[cvc5](https://github.com/cvc5/cvc5/releases) executable on the development
+machine or CI runner and put it on PATH. The app ships no solver.
+
+```sh
+dart run pur --solver=z3 --require-contracts lib/order_line.dart
+```
+
+Try returning `(units + 1) * unitPrice`. Pur reports a concrete order that
+would be overcharged. The bounds above are assumptions. Validate them when
+creating the order. The getter proof covers only orders within those bounds.
+
+| CLI flag | Solver selection |
+| --- | --- |
+| `--solver=builtin` | Default. Linear integer arithmetic and finite choices, no external process |
+| `--solver=z3` | Require Z3 on PATH |
+| `--solver=cvc5` | Require cvc5 on PATH |
+| `--solver=auto` | Try Z3, then cvc5, then the built-in checker if both are missing |
+
+Use an explicit backend in CI. `--timeout-ms=5000` sets the default deadline
+of five seconds per external query. An unknown answer, timeout or unsupported
+operation fails the check. Workflow checks such as `@emits` remain structural.
+See [solver setup and failure modes](doc/solvers.md) for builder options and
+the asynchronous Dart API.
 
 ### Repositories and use cases
 
@@ -185,7 +230,7 @@ dart test
 
 The CLI defaults to `lib/`. Pass files or directories to change the scope.
 `--require-contracts` fails an empty scan. `--json` emits a single report with
-`files`, `clauses`, `passed` and `issues`. Exit status 0 means success, 1 means
+`files`, `clauses`, `solver`, `queries`, `passed` and `issues`. Exit status 0 means success, 1 means
 a failed check, 64 means invalid options and 66 means an input error.
 
 To catch a deleted or weakened rule even when the code still passes, review
@@ -202,19 +247,21 @@ writes only cache reports. For a quick check of one file, use the CLI.
 A filtered build can leave other generators' invalidated outputs missing.
 Running `flutter build` by itself does not invoke this checker.
 
-## 17 examples
+## 18 examples
 
 | Examples | Cases |
 | --- | --- |
 | [Invoice](example/main.dart) | Coupon redemption |
 | [Business rules](example/rules.dart) | Stock reservation, page limits, team access, retry backoff, delivery estimates |
 | [Composition](example/composition.dart) | Credit checks across calls, alert severity escalation |
+| [SMT solver](example/solver.dart) | Verify a line total and find an overcharged order |
 | [Workflows](example/workflows.dart) | Cache update, local deletion, optimistic save |
 | [Repository errors](example/errors.dart) | Failure value, domain exception, rethrow |
 | [BLoC](example/events.dart) | Ordered cart writes, latest search wins, balance refresh and recovery |
 
 From a checkout run `dart pub get`, `dart run pur --require-contracts example`
-and `dart test`. For Codex, copy the repository's
+and `dart test`. With a solver installed, run `dart run example/solver.dart z3`
+or `dart run example/solver.dart cvc5` for the solver example. For Codex, copy the repository's
 [optional skill](https://github.com/glynskyi/pur/tree/main/skills/pur)
 into `.agents/skills/pur/` in your project.
 

@@ -89,6 +89,32 @@ int floorAtZero(int x) => x < 0 ? 0 : x;
       throw StateError('The builder wrote to the source tree.');
     }
     stdout.writeln('Incremental build passed, failed and recovered.');
+
+    if (Platform.environment['SMTLIB_REQUIRE_SOLVERS'] == '1') {
+      const product = '''/// @requires a >= 0 && a <= 100 && b >= 0 && b <= 100
+/// @ensures result == a * b
+int total(int a,int b)=>a*b;
+''';
+      source.writeAsStringSync(product);
+      await run(cli, failure: 'unsupported');
+      File('${root.path}/build.yaml').writeAsStringSync(r'''targets:
+  $default:
+    builders:
+      pur:
+        options:
+          solver: z3
+''');
+      await run([...cli, '--solver=cvc5', '--write-lock']);
+      await run([...cli, '--solver=auto', '--check-lock']);
+      await run(build);
+      source.writeAsStringSync(product.replaceFirst('=>a*b', '=>a*a'));
+      await run(build, failure: 'ensures_failed');
+      source.writeAsStringSync(product);
+      await run(build);
+      stdout.writeln(
+        'SMT checks passed, failed and recovered in the consumer.',
+      );
+    }
   } finally {
     root.deleteSync(recursive: true);
   }

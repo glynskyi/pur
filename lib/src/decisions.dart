@@ -18,7 +18,7 @@ final class BuiltinDecisions implements Decisions {
   Model? decide(List<Integer> rows) => solve([
     for (final row in rows)
       row.affine ??
-          (throw const Inconclusive("Nonlinear term requires an SMT solver.")),
+          (throw const Inconclusive('Nonlinear term requires an SMT solver.')),
   ]);
 }
 

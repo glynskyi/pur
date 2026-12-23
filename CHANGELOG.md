@@ -1,3 +1,10 @@
+## 0.3.0
+
+- Choose `--solver=builtin` (default), `z3`, `cvc5` or `auto`. Reuse an external process for a scan through the new `smtlib` package. The default CLI and synchronous API still run without installed solvers.
+- Verify products of two variable integers with Z3 or cvc5. Check native intermediate overflow, return a concrete counterexample when available and fail on unknown results, timeouts or invalid solver output.
+- Use final `int` and `bool` fields declared in a primary constructor as inputs to a checked instance getter.
+- Add the asynchronous `PurVerifier` API, solver options for the cache-only builder and CLI JSON fields `solver` and `queries`.
+
 ## 0.2.0
 
 First release under the name `pur`. The previous package remains available

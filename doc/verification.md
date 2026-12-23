@@ -27,7 +27,13 @@ other event registrations need their own contracts or tests.
 - Supported expressions include decimal integers, booleans, simple names,
   parentheses, unary `-` and `!`, `+`, `-`, multiplication by a constant,
   comparisons, `==`, `!=`, `&&`, `||` and `?:`. Use initialized eager final
-  or const locals without shadowing. Branch with `if` and `else`.
+  or const locals without shadowing. Branch with `if` and `else`. With an
+  [external solver](solvers.md), both operands of `*` may vary.
+- An instance getter can read its class's final `int` and `bool` fields
+  declared by the primary constructor, either by name or as `this.field`.
+  They are independent input values. This assumes ordinary stable field
+  reads without overrides. Construction sites and constructor invariants
+  are outside this model.
 - On an enum or an extension on that enum, use `this`, `index`, named
   constants and switch expressions with unguarded members, `||` or `_`.
   Qualify constants when two enums share a member name. All combinations of
@@ -52,7 +58,7 @@ other event registrations need their own contracts or tests.
 
 ### How counterexamples work
 
-For each path, the checker represents integers as linear combinations of
+For each path, the built-in checker represents integers as linear combinations of
 inputs plus constants. It splits comparisons into integer inequalities,
 enumerates boolean and enum choices and checks for a path satisfying the
 preconditions and the negation of a guarantee. It uses Fourier–Motzkin
@@ -60,12 +66,14 @@ elimination with integer rounding to find contradictions, then reconstructs
 integer witnesses. A fractional projection that cannot be lifted to an integer
 assignment yields `inconclusive`. Only a contradiction discards a path.
 
-This is a deliberately incomplete solver. It limits input count to 32,
+All modes limit input count to 32,
 combined boolean and enum choices to 1,024, active function bodies to 32,
-expression evaluations to 30,000 per declaration including calls,
-and the sum of rows and candidate elimination pairs to 1,024 per step.
+and expression evaluations to 30,000 per declaration including calls.
+The built-in solver limits the sum of rows and candidate elimination
+pairs to 1,024 per step.
 If a limit is reached, extract a smaller rule. Unsupported reachable code
-and inconclusive results cause a failing check. No external prover runs.
+and inconclusive results cause a failing check. The default uses no external
+process. See [the SMT model](solvers.md) for the other backends.
 
 ## Workflow rules
 
