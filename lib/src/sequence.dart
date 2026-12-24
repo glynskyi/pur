@@ -6,6 +6,7 @@ import 'clause.dart';
 import 'invocations.dart';
 
 part 'flow.dart';
+part 'membership.dart';
 part 'mapping.dart';
 part 'storage.dart';
 

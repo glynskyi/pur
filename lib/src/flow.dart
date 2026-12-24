@@ -103,6 +103,8 @@ Iterable<String> _references(Expression expression) sync* {
   final e = _unwrap(expression);
   if (e is SimpleIdentifier) {
     yield e.name;
+  } else if (_requiredItem(e) case final item?) {
+    yield item.name;
   } else if (_property(e) case (_, final receiver)) {
     yield* _references(receiver);
   } else if (e is BinaryExpression) {
@@ -182,7 +184,11 @@ bool _validPattern(
       (e is MethodInvocation && e.typeArguments != null)) {
     return false;
   }
-  return args.arguments.every((a) => valid(a.argumentExpression));
+  return args.arguments.every(
+    (a) =>
+        valid(a.argumentExpression) ||
+        (sequence && root && _requiredItem(a.argumentExpression) != null),
+  );
 }
 
 // Only blocks, direct declarations and structured branches are admitted by
@@ -246,6 +252,9 @@ bool _match(
   String? row,
 ]) {
   final a = _unwrap(expected), b = _unwrap(actual);
+  if (_requiredItem(a) case final item?) {
+    return _containsItem(b, item, bindings);
+  }
   if (a is SimpleIdentifier) {
     if (a.name == '_') return true;
     if (row != null) {
