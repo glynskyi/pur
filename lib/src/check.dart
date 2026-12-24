@@ -173,13 +173,15 @@ final class _Checker(
         switch (clause.kind) {
           case 'transformer':
             checkTransformer(node, clause);
+          case 'ensures' when clause.text.startsWith('sameKey'):
+            checkStorageKey(node, clause);
           case 'ensures':
             checkLatest(node, clause, report);
           default:
             throw Problem(
               clause.offset,
               'invalid_contract',
-              'Use @transformer or @ensures latest(Event) on a class.',
+              'Use @transformer, @ensures latest(Event) or @ensures sameKey(read, write) on a class.',
             );
         }
       } on Problem catch (error) {
