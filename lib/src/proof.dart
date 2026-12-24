@@ -1,3 +1,4 @@
+import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 
 import 'clause.dart';
@@ -14,6 +15,7 @@ part 'enums.dart';
 part 'calls.dart';
 part 'list_step.dart';
 part 'induction.dart';
+part 'call_count.dart';
 
 final _min = Integer.number(-(BigInt.one << 63));
 final _max = Integer.number((BigInt.one << 63) - BigInt.one);

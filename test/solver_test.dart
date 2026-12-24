@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 
 import '../example/solver.dart' as orders;
 import 'bucket_fixture.dart' as bucket_cases;
+import 'call_count_test.dart' as counts show forwarded, worker, brokenWorker;
 import 'induction_test.dart' as induction show tally, total, maximum;
 
 const _debit = '''
@@ -116,6 +117,24 @@ done
         tearDown(() async {
           await session.close();
         });
+        test(
+          'checks callback multiplicity across one imported helper',
+          () async {
+            final good = await session.check(
+              counts.forwarded,
+              imports: {'worker.dart': counts.worker},
+            );
+            expect(good.issues, isEmpty);
+            final bad = await session.check(
+              counts.forwarded,
+              imports: {'worker.dart': counts.brokenWorker},
+            );
+            expect(bad.issues.single.counterexample?.inputs, {
+              'this': [42],
+            });
+            expect(session.queries, greaterThan(0));
+          },
+        );
         test('proves induction and refutes an inclusive boundary', () async {
           for (final code in [
             induction.tally,

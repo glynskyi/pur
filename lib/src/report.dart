@@ -32,6 +32,7 @@ final class Counterexample {
     required this.expected,
     required this.actual,
     this.callback,
+    this.relation = '==',
   }) : inputs = Map.unmodifiable(inputs);
 
   /// Function or qualified method name.
@@ -49,6 +50,9 @@ final class Counterexample {
   /// Tracked callback for a call-count contract.
   final String? callback;
 
+  /// Comparison between the observed value and the required bound.
+  final String relation;
+
   /// Encodes the witness without embedding executable code.
   Map<String, Object> toJson() => {
     'declaration': declaration,
@@ -56,6 +60,7 @@ final class Counterexample {
     'expected': expected,
     'actual': actual,
     'callback': ?callback,
+    if (relation != '==') 'relation': relation,
   };
 }
 

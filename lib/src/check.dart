@@ -218,10 +218,13 @@ final class _Checker(
     FunctionBody body,
   ) {
     final values = <Clause>[];
+    final counts = <Clause>[];
     late final transfer = ListTransfer(node, name, parameters, body, imports);
     final emissions = <Clause>[];
     for (final clause in _rules(node, name)) {
       switch (clause.kind) {
+        case 'ensures' when RegExp(r'^calls\s*\(').hasMatch(clause.text):
+          counts.add(clause);
         case 'ensures' when clause.text.startsWith('case '):
           try {
             if (returnsList(node) && !returnsSwitch(body)) {
@@ -270,7 +273,31 @@ final class _Checker(
         report(error);
       }
     }
-    if (values.isEmpty) return;
+    final conditions = values.where((c) => c.kind == 'requires').toList();
+    for (final count in counts) {
+      proofs.add((decisions) {
+        try {
+          Proof(node, name, decisions).checkCalls(
+            parameters,
+            body,
+            conditions,
+            count,
+            imports,
+            declarationScope(node),
+          );
+        } on Problem catch (error) {
+          report(error);
+        } on Inconclusive catch (error) {
+          report(
+            Problem(count.offset, 'inconclusive', '$name: ${error.reason}'),
+          );
+        }
+      });
+    }
+    if (values.isEmpty ||
+        counts.isNotEmpty && conditions.length == values.length) {
+      return;
+    }
     proofs.add((decisions) {
       try {
         if (returnsList(node)) {
