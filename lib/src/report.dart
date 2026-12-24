@@ -22,6 +22,43 @@ final class ContractReport {
   bool get passed => issues.isEmpty;
 }
 
+/// Concrete input for replaying a failed value or call-count contract.
+/// An abstract induction state never qualifies as a counterexample.
+final class Counterexample {
+  /// [inputs] uses parameter names and optionally `this` for an extension.
+  Counterexample({
+    required this.declaration,
+    required Map<String, Object> inputs,
+    required this.expected,
+    required this.actual,
+    this.callback,
+  }) : inputs = Map.unmodifiable(inputs);
+
+  /// Function or qualified method name.
+  final String declaration;
+
+  /// Integer, boolean and list arguments at the declaration boundary.
+  final Map<String, Object> inputs;
+
+  /// Required return value or call count at this input.
+  final int expected;
+
+  /// Return value or call count derived from the implementation.
+  final int actual;
+
+  /// Tracked callback for a call-count contract.
+  final String? callback;
+
+  /// Encodes the witness without embedding executable code.
+  Map<String, Object> toJson() => {
+    'declaration': declaration,
+    'inputs': inputs,
+    'expected': expected,
+    'actual': actual,
+    'callback': ?callback,
+  };
+}
+
 /// A failed or unsupported contract, located in the original file.
 final class const ContractIssue({
   /// Source path supplied to the checker.
@@ -38,6 +75,9 @@ final class const ContractIssue({
 
   /// Explanation with a counterexample when available.
   required final String message,
+
+  /// A concrete witness when the verifier can reconstruct one.
+  final Counterexample? counterexample,
 }) {
   /// Converts the issue to a JSON-compatible map.
   Map<String, Object> toJson() => {
@@ -46,6 +86,7 @@ final class const ContractIssue({
     'column': column,
     'code': code,
     'message': message,
+    'counterexample': ?counterexample?.toJson(),
   };
 
   @override

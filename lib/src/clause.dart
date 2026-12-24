@@ -2,6 +2,8 @@ import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/token.dart';
 
+import 'report.dart';
+
 final class const Clause(
   final int offset,
   final String kind,
@@ -11,8 +13,9 @@ final class const Clause(
 final class const Problem(
   final int offset,
   final String code,
-  final String message,
-) implements Exception;
+  final String message, [
+  final Counterexample? counterexample,
+]) implements Exception;
 
 Never unsupported(int offset, String message) =>
     throw Problem(offset, 'unsupported', message);

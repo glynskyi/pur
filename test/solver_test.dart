@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 
 import '../example/solver.dart' as orders;
 import 'bucket_fixture.dart' as bucket_cases;
+import 'induction_test.dart' as induction show tally, total, maximum;
 
 const _debit = '''
 /// @requires amount >= 0 && amount <= credit
@@ -114,6 +115,18 @@ done
         });
         tearDown(() async {
           await session.close();
+        });
+        test('proves induction and refutes an inclusive boundary', () async {
+          for (final code in [
+            induction.tally,
+            induction.total,
+            induction.maximum,
+          ]) {
+            expect((await session.check(code)).issues, isEmpty);
+          }
+          final broken = induction.tally.replaceFirst('item >= 1', 'item >= 0');
+          final issue = (await session.check(broken)).issues.single;
+          expect(issue.counterexample?.inputs['xs'], [0]);
         });
         test(
           'proves a filtered projection and refutes an endpoint change',

@@ -62,6 +62,7 @@ PreparedChecks prepareChecks(
         column: location.columnNumber,
         code: error.code,
         message: error.message,
+        counterexample: error.counterexample,
       ),
     );
   }
@@ -282,7 +283,15 @@ final class _Checker(
             decisions,
           ).check(values);
         } else {
-          Proof(node, name, decisions).check(parameters, body, values);
+          final proof = Proof(node, name, decisions);
+          if (!proof.checkReduction(
+            parameters,
+            body,
+            values,
+            declarationScope(node),
+          )) {
+            proof.check(parameters, body, values);
+          }
         }
       } on Problem catch (error) {
         report(error);
