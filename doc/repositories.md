@@ -78,6 +78,33 @@ flight. Test with a delayed fake and assert what the caller can observe
 before and after the write completes. For intentional background work,
 document how failures are handled and which readers can see stale data.
 
+### A read-after-write test
+
+In the [reading list](../example/cache.dart) the caller needs to open
+the article offline immediately after `pin`. Check the same path from
+both ends.
+
+1. Attach `@ensures sameKey(saved, replace)` to the repository. Test two
+   independent accounts. A constant key shared by both methods can still
+   leak state across accounts.
+2. Verify `@sequence fresh = await download(id) -> await replace(account, (rows) => rows.contains(fresh)) -> return fresh`.
+   Start with no rows, then update an existing row alongside a neighbor.
+3. Use `@awaits store.synchronized -> store.put` when the store waits for
+   the callback. Block the actual write with a `Completer`. Check that the
+   public future stays pending and that a rejected write reaches the caller.
+   The test in [examples_test.dart](../test/examples_test.dart) also checks
+   that a failed write leaves the next operation usable.
+4. Reload from the backend. A memory mirror can update before the platform
+   acknowledges a write. A completed `Future<bool>` can also contain `false`.
+   Choose a domain failure result or throw an exception according to who
+   owns recovery. Awaiting the future alone checks neither decision.
+
+The example serializes writes only. Concurrent read-modify-write cycles
+can lose each other's changes. For that requirement use a transaction
+covering both the read and the write, or an atomic update in the store.
+Test a full snapshot replacement separately from a merge. In particular,
+verify the fate of a row omitted from the next successful snapshot.
+
 ## When an outer layer owns recovery
 
 ```dart

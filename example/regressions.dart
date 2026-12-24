@@ -19,6 +19,30 @@ void main() {
     print('$title — ${failure != null ? report.issues.single : "passed"}');
   }
 
+  final cache = read('cache.dart');
+  check('cache.dart', 'Offline reading list', cache);
+  check(
+    'cache.dart',
+    'Read and write different keys',
+    cache.replaceFirst("store.get('saved/", "store.get('archive/"),
+    failure: 'key_mismatch',
+  );
+  check(
+    'cache.dart',
+    'Lose a pin on an empty shelf',
+    cache.replaceFirst(
+      '[...old.where((a) => a.id != id), article]',
+      'old.map((a) => a.id == id ? article : a).toList()',
+    ),
+    failure: 'argument_mismatch',
+  );
+  check(
+    'cache.dart',
+    'Return a stale article',
+    cache.replaceFirst('return article;', 'return old.first;'),
+    failure: 'argument_mismatch',
+  );
+
   final events = read('events.dart');
   check('events.dart', 'Search and parcel tracking', events);
   check(

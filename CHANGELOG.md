@@ -1,3 +1,15 @@
+## 0.10.0
+
+- Compare the storage keys, accessor types and store used by two repository
+  members with `@ensures sameKey(load, save)`.
+- End `@sequence` with `return fresh` to require a previously captured
+  value. Use `(rows) => rows.contains(fresh)` to require that value in
+  a batch write, even on an empty cache.
+- Follow an explicit callback boundary with
+  `@awaits lock.synchronized -> store.put`.
+- Add a runnable [offline reading list](example/cache.dart) and a
+  [read-after-write test guide](doc/repositories.md#a-read-after-write-test).
+
 ## 0.9.0
 
 - Check `@ensures latest(Search)` and `@ensures latest(Track, Poll)` on

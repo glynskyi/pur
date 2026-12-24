@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:pur/pur.dart';
 import 'package:test/test.dart';
 
+import '../example/cache.dart' as shelf;
 import '../example/composition.dart';
 import '../example/collections.dart';
 import '../example/delivery.dart' as delivery;
@@ -23,8 +24,53 @@ void main() {
       expect(report.issues, isEmpty);
       count += report.clauses;
     }
-    expect(count, 72);
+    expect(count, 75);
   });
+
+  test(
+    'pin on a cold shelf, replace one item and preserve other accounts',
+    () async {
+      var revision = 0;
+      final library = shelf.Library(
+        shelf.MemoryStore(),
+        (id) async => shelf.Article(id, 'revision ${++revision}'),
+      );
+      final first = await library.pin('a', '1');
+      expect(library.saved('a').single, same(first));
+      final second = await library.pin('a', '2');
+      final other = await library.pin('b', '1');
+      final updated = await library.pin('a', '1');
+      expect(library.saved('a'), [second, updated]);
+      expect(library.saved('b'), [other]);
+    },
+  );
+
+  test(
+    'an unfinished write blocks success and rejection reaches the caller',
+    () async {
+      final store = _GateStore();
+      final library = shelf.Library(
+        store,
+        (id) async => shelf.Article(id, 'New'),
+      );
+      var finished = false;
+      final operation = library.pin('a', '1').whenComplete(() {
+        finished = true;
+      });
+      final rejection = expectLater(
+        operation,
+        throwsA(isA<shelf.WriteRejected>()),
+      );
+      await store.started.future;
+      await pumpEventQueue();
+      expect(finished, isFalse);
+      store.gate.complete(false);
+      await rejection;
+      expect(library.saved('a'), isEmpty);
+      final saved = await library.pin('a', '1');
+      expect(library.saved('a').single, same(saved));
+    },
+  );
 
   test('a change of shift keeps duplicate scans in their original order', () {
     final start = DateTime.utc(2026, 1, 4);
@@ -319,6 +365,20 @@ void main() {
     await bloc.close();
     expect(bloc.state, ['ab']);
   });
+}
+
+final class _GateStore() extends shelf.MemoryStore {
+  final started = Completer<void>();
+  final gate = Completer<bool>();
+
+  @override
+  Future<bool> put(String key, List<shelf.Article> items) async {
+    if (!started.isCompleted) {
+      started.complete();
+      return gate.future;
+    }
+    return super.put(key, items);
+  }
 }
 
 final class _FailingCatalog(final Exception error) implements CatalogApi {

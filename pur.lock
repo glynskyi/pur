@@ -1,4 +1,7 @@
 # Pur contracts v1
+example/cache.dart :: Library @ensures sameKey(saved, replace)
+example/cache.dart :: Library.pin @sequence fresh = await download(id) -> await replace(account, (rows) => rows.contains(fresh)) -> return fresh
+example/cache.dart :: Library.replace @awaits store.synchronized -> store.put
 example/collections.dart :: byChannel @ensures case InStore() => Revenue(channel: .shop)
 example/collections.dart :: byChannel @ensures case Online() => Revenue(channel: .web)
 example/collections.dart :: byChannel @ensures result.sum(amount) == sales.sum(cents)

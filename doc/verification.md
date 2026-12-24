@@ -181,6 +181,15 @@ future, passing it into `Future.wait` and awaiting inside a callback do not
 satisfy this rule. No path coverage or ordering is implied. Unreachable
 sites are still checked.
 
+**`@awaits lock.synchronized -> db.put`** checks a callback explicitly.
+Supply two different names. Each outer call must be directly awaited
+in the annotated body or directly returned by a function declared to
+return `Future`. Pass a single inline `() async` callback. Each such callback
+must include a direct await of `db.put`. Every matching inner call must
+belong to one of these callbacks. Further nesting fails. Conditional
+calls are still allowed. The arrow asserts that the named wrapper waits
+for the callback's future. Verify this assumption against the wrapper.
+
 **`@sequence`** projects each path onto the named calls, preserving repetition
 and whether each call has a direct `await`. Every normal exit must match the
 list exactly. An explicit throw may end a matching prefix. At least one
@@ -226,8 +235,21 @@ scopes for try blocks and generators below.
   not establish a type guarantee.
 - End with `return View(items)` or `return await load(id)` to require that
   exact call as a return expression on every normal exit. An expression
-  body counts. Storing the call and returning a local fails. A return step
-  requires parentheses and cannot be captured or combined with `yield`.
+  body counts. Storing the call and returning a local fails this form.
+  Alternatively, end with `return item` to require the earlier bound value,
+  as in `item = await fetch(id) -> await cache.put(id, item) -> return item`.
+  Only a bound label or a call with parentheses may follow `return`.
+  A return step cannot be captured or combined with `yield`.
+- A predicate argument such as `write((rows) => rows.contains(item))`
+  requires the actual list literal to include `item` unconditionally.
+  Use the method parameter directly or reference a bound sequence label.
+  The literal may be inline or assigned to a single eager final local in
+  the preceding statement and passed once. Spreads, collection conditions
+  and loops can contribute other elements. They cannot establish membership.
+  A `map(...).toList()` may be empty when its input is empty. Pur requires
+  explicit evidence even when callers normally supply a nonempty list.
+  This check does not evaluate `==`, prove uniqueness, ensure that other
+  entries survive, or track mutations of objects.
 - To check a list, write `View([...newItems, ...oldItems])`. Only nonempty
   lists consisting entirely of unconditional spreads are supported in the
   pattern. The order and number have to match. For `emit(View(_ + feed.history))`
@@ -249,6 +271,32 @@ scopes for try blocks and generators below.
   errors and a combination with `@sequence try`. A direct await only shows
   that the returned future was awaited. A repository can still start
   detached work internally.
+
+### Storage key agreement
+
+Put `/// @ensures sameKey(load, save)` above the class. Name two different
+methods or getters defined there, in either order. Pur looks for one read
+in one member and one write in the other. Both must reference the same
+final store field, or each must obtain preferences through an eager
+`final prefs = await SharedPreferences.getInstance()`. The latter is a
+syntactic convention and requires no Flutter dependency in Pur.
+
+- Use `get/put`, `read/write` or a matching `getX/setX` pair with `X` equal
+  to `String`, `StringList`, `Bool`, `Int` or `Double`. The arguments are
+  positional, key first and value second for a write. Use one direct
+  access per member. A single returned or awaited `synchronized` call
+  enclosing a zero-argument async callback is also supported.
+- Keys may be string literals, class `static const` strings, typed
+  parameters, or eager final local aliases. In a string interpolation
+  use a typed parameter or one property of it. Match parameter names,
+  declared types, property names and literal text in order. Other
+  expressions, ambiguous accesses and mutable bindings are unsupported.
+- The comparison assumes the caller supplies the same scope values and
+  interpolated properties have stable string representations. It checks
+  the two access sites. It cannot prove the access always runs, different
+  accounts have distinct keys, serialization round-trips, the backend
+  accepts the write, or the reader returns the stored value. Test these
+  separately. Use `@awaits` or `@sequence` for completion and order.
 
 ### Mapping a type to a value
 

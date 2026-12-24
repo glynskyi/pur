@@ -69,6 +69,8 @@ Put one directive per documentation line, above any annotations such as
 | A higher setting lowers the output | `@increasing` | Strictly increasing integer getter in declaration order |
 | A write completes too late | `@sequence await api.save -> await cache.put -> notify` | Order, count and explicit awaits on normal paths |
 | The cache receives a draft | `@sequence saved = await api.save -> await cache.put(saved)` | The write uses the response from this call |
+| A successful save disappears on the next read | [`@ensures sameKey(saved, replace)`](#can-the-next-screen-read-the-write) | Store, accessor pair and key including the account scope |
+| A lock finishes before the underlying write | `@awaits lock.synchronized -> box.put` | Both the outer future and the inner await |
 | An error disappears in a mapper | `@ensures case Failure() => RetryView(reason)` | The switch arm forwards the failure reason |
 | A branch drops an await | `@awaits api.save, cache.put` | Every matching direct call site, including cleanup |
 | A timeout becomes an empty success | `@on TimeoutException from api.fetch -> return Failure` | Protected await and explicit exits of the typed handler |
@@ -295,6 +297,50 @@ the asynchronous Dart API.
 
 ### Repositories and use cases
 
+#### Can the next screen read the write?
+
+You pin the first article for offline use. The app says it succeeded, but
+the reading list is empty. A common cause is updating an existing entry
+with `map`. Given an empty list, the callback never runs.
+
+The [offline reading list](example/cache.dart) puts three requirements
+in a single sequence. Download an article, include it in the write even
+on an empty shelf, then return that same article.
+
+```dart
+/// @sequence fresh = await download(id)
+/// -> await replace(account, (rows) => rows.contains(fresh))
+/// -> return fresh
+Future<Article> pin(String account, String id) async {
+  final article = await download(id);
+  final old = saved(account);
+  final batch = [...old.where((a) => a.id != id), article];
+  await replace(account, batch);
+  return article;
+}
+```
+
+The predicate in the comment describes the list passed to `replace`.
+Pur looks for the article as an unconditional element. Replace the list
+literal with `old.map((a) => a.id == id ? article : a).toList()` and
+Pur points to the empty input that can lose the write.
+
+Two more checks cover the storage boundary.
+
+- Put `/// @ensures sameKey(saved, replace)` above the class. If the
+  reader uses `'saved/$account'` and the writer uses `'archive/$account'`,
+  Pur reports `key_mismatch` even when both locals are called `key`.
+- Put `/// @awaits store.synchronized -> store.put` above `replace`.
+  Return or await the outer future and directly await the write inside
+  its async callback. Choose a wrapper that waits for its callback.
+
+Run `dart run example/cache.dart` and `dart run example/regressions.dart`
+in a checkout. The [repository guide](doc/repositories.md#what-completion-promises)
+covers delayed writes, rejected writes and concurrent updates. These
+structural checks cannot establish durability or atomicity.
+
+#### Following a server response
+
 The server normalizes a note before returning it. Both `cache.put(draft)`
 and `cache.put(saved)` compile, and both can run in the correct order. The
 offline view needs the server version.
@@ -513,6 +559,7 @@ Running `flutter build` by itself does not invoke this checker.
 | [Detect regressions](example/regressions.dart) | Drop a parcel, miss midnight, swap groups or offer retry on the wrong view |
 | [SMT solver](example/solver.dart) | Verify a line total and find an overcharged order |
 | [Workflows](example/workflows.dart) | Cache update, local deletion, optimistic save, cache-first stream |
+| [Offline reading list](example/cache.dart) | Key agreement, empty shelf, locked write and returning the stored article |
 | [Repository errors](example/errors.dart) | Failure value, domain exception, rethrow, mapping a result to a view and retry route |
 | [BLoC](example/events.dart) | Ordered cart writes, search, parcel selection during a poll, balance refresh and recovery |
 

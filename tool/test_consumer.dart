@@ -120,6 +120,45 @@ int floorAtZero(int x) => x < 0 ? 0 : x;
     }
     stdout.writeln('The CLI and builder rejected both request races.');
 
+    final shelf = File('example/cache.dart').readAsStringSync();
+    source.writeAsStringSync(shelf);
+    await run([...cli, '--write-lock']);
+    await run(build);
+    for (final (edit, code) in [
+      (
+        shelf.replaceFirst("store.get('saved/", "store.get('old/"),
+        'key_mismatch',
+      ),
+      (
+        shelf.replaceFirst(
+          'final accepted = await store.put(key, articles);',
+          'store.put(key, articles); final accepted = true;',
+        ),
+        'awaits_failed',
+      ),
+      (
+        shelf.replaceFirst('return article;', 'return old.first;'),
+        'argument_mismatch',
+      ),
+      (
+        shelf.replaceFirst(
+          '[...old.where((a) => a.id != id), article]',
+          'old.map((a) => a.id == id ? article : a).toList()',
+        ),
+        'argument_mismatch',
+      ),
+    ]) {
+      source.writeAsStringSync(edit);
+      await run([...cli, '--check-lock'], failure: code);
+      await run(build, failure: code);
+    }
+    source.writeAsStringSync(shelf);
+    await run([...cli, '--check-lock']);
+    await run(build);
+    stdout.writeln(
+      'All four cache edits failed the CLI and builder, then recovered.',
+    );
+
     const flow = '''/// @sequence saved = await submit(input)
 /// -> await store(saved)
 Future<void> save(String input, Future<String> Function(String) submit,
