@@ -109,7 +109,7 @@ PreparedChecks prepareChecks(
   });
 }
 
-String _scope(AnnotatedNode node) {
+String declarationScope(AnnotatedNode node) {
   final owner = node.parent?.parent;
   final name = switch (owner) {
     ClassDeclaration() => owner.namePart.typeName.lexeme,
@@ -138,7 +138,8 @@ final class _Checker(
       if (current == null) continue;
       var clause = current;
       if (clause.kind == 'sequence' ||
-          (clause.kind == 'ensures' && clause.text.contains('.where('))) {
+          (clause.kind == 'ensures' &&
+              (clause.text.contains('.where(') || clause.text.contains('[')))) {
         while (i + 1 < tokens.length) {
           final next = tokens[i + 1].lexeme;
           if (!next.startsWith('///')) break;
@@ -160,7 +161,8 @@ final class _Checker(
         }
       }
       contracts.add(
-        '${_scope(node)}$name @${clause.kind} ${clause.text}'.trimRight(),
+        '${declarationScope(node)}$name @${clause.kind} ${clause.text}'
+            .trimRight(),
       );
       yield clause;
     }

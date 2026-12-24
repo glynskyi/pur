@@ -116,6 +116,23 @@ done
           await session.close();
         });
         test(
+          'proves a filtered projection and refutes an endpoint change',
+          () async {
+            const code = '''
+/// @ensures result == [for (final x in xs) if (0 <= x && x < limit) x + 1]
+List<int> pages(List<int> xs, int limit) =>
+  xs.where((n) => n < limit && n >= 0).map((i) => 1 + i).toList();
+''';
+            expect((await session.check(code)).issues, isEmpty);
+            expect(session.queries, greaterThan(0));
+            final bad = await session.check(
+              code.replaceFirst('n >= 0', 'n > 0'),
+            );
+            expect(bad.issues.single.code, 'ensures_failed');
+            expect(bad.issues.single.message, contains('element=0'));
+          },
+        );
+        test(
           'checks bucket coverage and returns a concrete missing key',
           () async {
             final good = await session.check(bucket_cases.daily);

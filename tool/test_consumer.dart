@@ -92,6 +92,32 @@ int floorAtZero(int x) => x < 0 ? 0 : x;
     }
     stdout.writeln('Incremental build passed, failed and recovered.');
 
+    const pages = '''
+/// @ensures result == [for (final x in xs) if (0 <= x && x < end) x + 1]
+List<int> pages(List<int> xs, int end) =>
+  xs.where((v) => v < end && v >= 0).map((w) => 1+w).toList();
+''';
+    source.writeAsStringSync(pages);
+    final translated = await run([
+      'run',
+      'pur',
+      '--translate=pages',
+      'lib/src/policy.dart',
+    ]);
+    if (jsonDecode(translated) case {
+      'mode': 'translation',
+      'equation': {'source': 'p0', 'value': '(1 + element)'},
+    }) {
+      stdout.writeln('CLI derived the page projection.');
+    } else {
+      throw StateError(translated);
+    }
+    await run(cli);
+    await run(build);
+    source.writeAsStringSync(pages.replaceFirst('v >= 0', 'v > 0'));
+    await run(build, failure: 'missing item');
+    source.writeAsStringSync(pages);
+    await run(build);
     final tracking = File('example/events.dart').readAsStringSync();
     source.writeAsStringSync(tracking);
     await run([...cli, '--write-lock']);

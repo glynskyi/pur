@@ -1,7 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:pur/pur.dart';
+import 'package:pur/translation.dart';
+import 'package:pur/src/check.dart' show declarationScope;
 import 'package:pur/src/imports.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
@@ -17,11 +22,19 @@ Scans lib/ by default. Directories are searched recursively.
   --check-lock       Fail if contracts differ from pur.lock
   --require-contracts Fail if no contract clauses are found
   -h, --help         Print this help
+
+Inspect a collection equation without checking contracts:
+  dart run pur --translate=NAME file.dart
+  Use a function name or Owner.method. Prints JSON.
 ''';
 
 Future<void> main(List<String> args) async {
   if (args.contains('--help') || args.contains('-h')) {
     stdout.write(_usage);
+    return;
+  }
+  if (args.any((option) => option.startsWith('--translate='))) {
+    _translate(args);
     return;
   }
   final paths = <String>[];
@@ -163,6 +176,81 @@ Future<void> main(List<String> args) async {
     exitCode = 66;
   } finally {
     await verifier?.close();
+  }
+}
+
+class _FindBody(final String name) extends RecursiveAstVisitor<void> {
+  final matches = <FunctionBody>[];
+
+  @override
+  void visitFunctionDeclaration(FunctionDeclaration node) {
+    if (node.parent is CompilationUnit && node.name.lexeme == name) {
+      matches.add(node.functionExpression.body);
+    }
+  }
+
+  @override
+  void visitMethodDeclaration(MethodDeclaration node) {
+    if ('${declarationScope(node)}${node.name.lexeme}' == name) {
+      matches.add(node.body);
+    }
+  }
+}
+
+void _translate(List<String> args) {
+  const prefix = '--translate=';
+  final options = args.where((a) => a.startsWith(prefix));
+  final paths = args.where((a) => !a.startsWith('-'));
+  if (args.length != 2 ||
+      options.length != 1 ||
+      paths.length != 1 ||
+      options.single == prefix ||
+      !paths.single.endsWith('.dart')) {
+    stderr.writeln('Usage: dart run pur --translate=NAME file.dart');
+    exitCode = 64;
+    return;
+  }
+  final name = options.single.substring(prefix.length);
+  final path = paths.single;
+  try {
+    final parsed = parseString(
+      path: path,
+      content: File(path).readAsStringSync(),
+      throwIfDiagnostics: false,
+    );
+    try {
+      if (parsed.errors.isNotEmpty) {
+        final first = parsed.errors.first;
+        throw UnsupportedTranslation(first.offset, first.message);
+      }
+      final finder = _FindBody(name);
+      parsed.unit.accept(finder);
+      final body = finder.matches.singleOrNull;
+      if (body == null) {
+        throw UnsupportedTranslation(
+          0,
+          'Expected exactly one declaration named $name.',
+        );
+      }
+      final result = translateCollection(body);
+      stdout.writeln(
+        const JsonEncoder.withIndent('  ').convert({
+          'mode': 'translation',
+          'declaration': name,
+          'line': parsed.lineInfo.getLocation(body.offset).lineNumber,
+          'equation': result.toJson(),
+        }),
+      );
+    } on UnsupportedTranslation catch (error) {
+      final at = parsed.lineInfo.getLocation(error.offset);
+      stderr.writeln(
+        '$path:${at.lineNumber}:${at.columnNumber} [unsupported] ${error.reason}',
+      );
+      exitCode = 1;
+    }
+  } on FileSystemException catch (error) {
+    stderr.writeln(error);
+    exitCode = 66;
   }
 }
 

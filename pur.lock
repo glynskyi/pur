@@ -17,6 +17,7 @@ example/collections.dart :: hourly @ensures result[i].hour == i
 example/collections.dart :: hourly @requires sales.every((s) => s.time.hour >= 0 && s.time.hour < 24)
 example/collections.dart :: labels @ensures result.length == picks.length
 example/collections.dart :: labels @ensures result.sum(quantity) == picks.sum(units)
+example/collections.dart :: pageNumbers @ensures result == [for (final x in offsets) if (0 <= x && x < count) x + 1]
 example/composition.dart :: Escalation.escalate @ensures result == this || result == other
 example/composition.dart :: Escalation.escalate @ensures result.rank >= rank && result.rank >= other.rank
 example/composition.dart :: Escalation.rank @increasing

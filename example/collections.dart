@@ -71,3 +71,15 @@ List<Hour> hourly(List<Sale> sales) {
   }
   return output;
 }
+
+/// Keep valid zero-based offsets in order, then display one-based pages.
+///
+/// @ensures result == [for (final x in offsets) if (0 <= x && x < count) x + 1]
+List<int> pageNumbers(List<int> offsets, int count) {
+  final pages = <int>[];
+  for (final offset in offsets) {
+    final valid = offset < count && offset >= 0;
+    if (valid) pages.add(1 + offset);
+  }
+  return pages;
+}

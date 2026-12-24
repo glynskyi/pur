@@ -10,6 +10,7 @@ import 'integer.dart';
 import 'invocations.dart';
 import 'proof.dart';
 import 'sequence.dart';
+import 'translation.dart';
 
 part 'list_buckets.dart';
 part 'list_filter.dart';
@@ -96,7 +97,9 @@ final class ListProof(
       }
       final left = condition.leftOperand, right = condition.rightOperand;
       final expected = _literal(right);
-      if (_named(left, 'result') &&
+      if (_named(left, 'result') && right is ListLiteral) {
+        _comprehension(clause, right);
+      } else if (_named(left, 'result') &&
           right is MethodInvocation &&
           right.methodName.name == 'where') {
         _checkFilter(clause, right);
@@ -142,6 +145,46 @@ final class ListProof(
       unsupported(
         _domain!.offset,
         'A list precondition needs a matching bucket total.',
+      );
+    }
+  }
+
+  void _comprehension(Clause clause, ListLiteral spec) {
+    final type = switch (node) {
+      MethodDeclaration(:final returnType) ||
+      FunctionDeclaration(:final returnType) => returnType,
+      _ => null,
+    };
+    if (_elementType(type) != 'int' || parameters == null) {
+      unsupported(clause.offset, 'Declare a List<int> result and its inputs.');
+    }
+    late final CollectionEquation actual, expected;
+    try {
+      actual = translateCollection(body);
+    } on UnsupportedTranslation catch (error) {
+      unsupported(error.offset, '$name: ${error.reason}');
+    }
+    try {
+      expected = translateSpecification(spec, parameters);
+    } on UnsupportedTranslation catch (error) {
+      throw Problem(
+        clause.offset,
+        'invalid_contract',
+        '$name: ${error.reason}',
+      );
+    }
+    try {
+      Proof(
+        node,
+        name,
+        decisions,
+      ).checkListStep(parameters!, actual, expected, clause);
+    } on Problem catch (error) {
+      // Generated expressions have their own offsets in the normalized term.
+      throw Problem(
+        error.code == 'possible_overflow' ? body.offset : clause.offset,
+        error.code,
+        error.message,
       );
     }
   }

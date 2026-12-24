@@ -24,7 +24,12 @@ void main() {
       expect(report.issues, isEmpty);
       count += report.clauses;
     }
-    expect(count, 75);
+    expect(count, 76);
+  });
+
+  test('page offsets keep repeats and exclude the upper endpoint', () {
+    expect(pageNumbers([-1, 0, 3, 0, 4], 4), [1, 4, 1]);
+    expect(pageNumbers([0], 0), isEmpty);
   });
 
   test(
