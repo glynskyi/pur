@@ -251,16 +251,18 @@ void _keySort(Book b) {
     ['stableSort', 'compareValues', 'itself'],
   );
   const compare = 'compareValues<Comparable<Object?>>(keys[«a|b»],keys[«a|b»])';
-  final short = once
-      ? '{if(list.isNotEmpty)selector(list.first);return;}'
-      : 'return;';
-  final [cut, x, y, u, v, idx] = p.read('''{if(list.length<«2|1|3»)$short
+  // The release chooses the required law. The short branch in the source
+  // independently determines how many calls the implementation makes.
+  const short = '«{if(list.isNotEmpty)selector(list.first);return;}|return;»';
+  final [cut, branch, x, y, u, v, idx] = p.read(
+    '''{if(list.length<«2|1|3»)$short
   final elements=list.toList(growable:false);final keys=[for(final element in elements)selector(element)];
   final order=List<int>.generate(elements.length,itself,growable:false);
   stableSort<int>(order,descending?(a,b)=>$compare:(a,b)=>$compare,);
   for(var index=0;index<order.length;index++){list[index]=elements[«order[index]|index»];}
- }''');
-  final early = once ? '(n>0?1:0)' : '0';
+ }''',
+  );
+  final early = branch == 'return;' ? '0' : '(n>0?1:0)';
   p.prove('a short list needs no permutation', 'n<=1', given: '0<=n && n<$cut');
   p.equal(
     'selector calls',

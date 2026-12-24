@@ -4,11 +4,13 @@ import 'dart:isolate';
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart';
 
 /// The entire published library, including the compatibility entry point.
 /// Signatures, imports, defaults, typedefs and ownership are locked separately
 /// from executable tokens. Bodies must go through a rule, even for helpers.
 class Surface {
+  final String version;
   final members = <String, Member>{};
   final _headers = <String>[];
   String get header => '${_headers.join('\n')}\n'.replaceAll('… ', '…\n');
@@ -20,7 +22,18 @@ class Surface {
     return File.fromUri(uri!).parent.parent;
   }
 
-  Surface(Directory root, {Map<String, String> edits = const {}}) {
+  static String _version(Directory root) {
+    final manifest = File(p.join(root.path, 'pubspec.yaml'));
+    return switch (loadYaml(manifest.readAsStringSync())) {
+      {'name': 'ktx', 'version': final String version} => version,
+      _ => throw StateError(
+        'Expected a versioned ktx package at ${root.path}.',
+      ),
+    };
+  }
+
+  Surface(Directory root, {Map<String, String> edits = const {}})
+    : version = _version(root) {
     final base = Directory(p.join(root.path, 'lib'));
     final files =
         base

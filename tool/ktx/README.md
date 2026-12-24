@@ -1,9 +1,9 @@
-# Checking KTX 2.2.0 and 2.2.1 with Pur, Z3 and cvc5
+# Checking KTX 2.2.1 with Pur, Z3 and cvc5
 
-[Browse the contracts by function](coverage.md) · [KTX on pub.dev](https://pub.dev/packages/ktx/versions/2.2.0) · [Fix in 2.2.1](https://pub.dev/packages/ktx/versions/2.2.1/changelog)
+[Browse the contracts by function](coverage.md) · [KTX on pub.dev](https://pub.dev/packages/ktx/versions/2.2.1) · [Fix in 2.2.1](https://pub.dev/packages/ktx/versions/2.2.1/changelog)
 
-Can a caller rely on a sorting selector to run once for each occurrence?
-Try a list with one item.
+KTX 2.2.1 calls a sorting selector once per item, including when a list
+has just one element. This release is the default target.
 
 ```dart
 var calls = 0;
@@ -11,22 +11,25 @@ final result = [42].sortedBy((item) {
   calls++;
   return item;
 });
-print((result.single, calls)); // (42, 0) in 2.2.0
+print((result.single, calls)); // (42, 1) in 2.2.1
 ```
 
-The [public contract](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_sort.dart#L25)
-promises one call per item. The [shared helper](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/internal.dart#L131)
-returns before building the keys for lengths below two. This also suppresses
-an exception that the selector would have thrown. Six entry points reach
-the helper, including two adapters in `with_collection.dart`. The original
-358 tests passed before adding the two regressions. Version 2.2.1 includes
-the [fix and regression tests](selector.patch). The same example prints
-`(42, 1)` there.
+The [shared helper in 2.2.1](https://github.com/glynskyi/ktx/blob/2.2.1/lib/src/collections/internal.dart#L131)
+evaluates the singleton's key before returning. A throwing selector now
+propagates its exception. Six entry points reach the helper, including
+two adapters in `with_collection.dart`.
+
+In [2.2.0](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/internal.dart#L131)
+the same example printed `(42, 0)`. A regression test reinstates that
+early return in memory while keeping the 2.2.1 contract. Pur finds the
+counterexample `n=1, result=0`. A separate test runs the published code to
+check the call count and exception behavior.
 
 This study checks **specific mathematical models with an explicit trust
 boundary**. It covers the entire API inventory. It does not certify every
-behavior of the Dart program. A shared AST translator derives 22 implementations.
-People wrote the remaining rules and chose the invariants and specifications. The solvers check their formulas. A missing premise, an
+behavior of the Dart program. A shared AST translator derives equations
+for 22 implementations. People wrote the remaining rules and chose the
+invariants and specifications. The solvers check their formulas. A missing premise, an
 incorrect reduction or an incomplete specification can still hide a defect.
 
 ## Reproduce the checks
@@ -39,7 +42,7 @@ dart test tool/ktx/verification_test.dart
 dart run tool/ktx/verify.dart --out=build/ktx
 ```
 
-KTX is an exact development dependency. No edits to the pub cache are
+KTX 2.2.1 is an exact development dependency. No edits to the pub cache are
 needed. The default command reads the package selected by the Dart package
 configuration. CI also downloads both archives from pub.dev, checks their
 SHA-256 digests and compares every name against an independently built Dartdoc
@@ -48,8 +51,8 @@ between proofs, solver errors, unknown answers and inconsistent premises.
 
 | Target | Public inventory | Direct SMT obligations | Rejected mutations |
 | --- | ---: | ---: | ---: |
-| 2.2.0 | 242 / 242 | 588 | 51 |
 | 2.2.1 | 242 / 242 | 587 | 51 |
+| 2.2.0 | 242 / 242 | 588 | 51 |
 
 Each solver checks the same obligations. Version 2.2.0 has one
 additional obligation establishing the counterexample at length one. Its
@@ -83,7 +86,7 @@ bound for a window, are emitted in `arithmetic.dart` for inspection.
   memory. The precondition and the negated conclusion must both be
   satisfiable together. A parse error cannot pass a negative control.
 * `coverage.md` links the claims to the published source. R means reduction.
-  The checked-in inventory records the 2.2.0 baseline.
+  The checked-in inventory records the 2.2.1 baseline.
 
 To replay the positive solver inputs directly, run
 
@@ -93,19 +96,19 @@ cvc5 --incremental build/ktx/checks.smt2
 dart run pur --solver=z3 build/ktx/arithmetic.dart
 ```
 
-To check the published fix, use a separate output directory.
+To reproduce the historical result, run the verifier against 2.2.0.
 
 ```sh
-dart pub unpack ktx@2.2.1 --output=build
-target=build/ktx-2.2.1
-dart run tool/ktx/verify.dart --root="$target" --out=build/ktx-fixed
-(cd "$target" && dart pub get && dart test)
+dart pub unpack ktx@2.2.0 --output=build
+target=build/ktx-2.2.0
+dart run tool/ktx/verify.dart --root="$target" --out=build/ktx-historical
 ```
 
-The verifier selects the singleton law from the pinned version and
-checks the corresponding implementation. To reproduce the original
-experiment, apply `selector.patch` to a copy of 2.2.0 and pass
-`--singleton-fix`. CI checks both paths.
+The package version selects the expected call count. The implementation
+determines the observed count independently. To replay the original
+experiment, apply [the fix](selector.patch) to a copy of 2.2.0 and pass
+`--singleton-fix`. CI checks the original release, the patched copy and
+the published 2.2.1 archive.
 
 ## How source and mathematics meet
 
@@ -169,7 +172,7 @@ result applies to the listed properties under the assumptions below.
   prefixes uses mathematical integers. The JavaScript backend has different
   arithmetic and shift semantics.
 * `sum` and `sumOf` require a numeric type that admits its zero. Empty
-  `<Never>[]` and an empty `sumOf<Never>` throw a type error in 2.2.0.
+  `<Never>[]` and an empty `sumOf<Never>` throw a type error in 2.2.1.
   A mathematical integer sum requires every prefix to fit. The VM example
   `[9223372036854775807, 1].sum` wraps to −9223372036854775808.
   Floating-point addition and division are opaque operations. The

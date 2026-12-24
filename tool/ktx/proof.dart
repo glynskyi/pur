@@ -171,7 +171,7 @@ class Proof(this.member, this.law, this.uses) {
   }
 }
 
-class Book(this.surface, {this.singletonFix = false}) {
+class Book(this.surface, {required this.singletonFix}) {
   final bool singletonFix;
   final Surface surface;
   final all = <String, Proof>{};

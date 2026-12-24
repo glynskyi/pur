@@ -208,8 +208,8 @@ upstream filtering. See [the collection rules](doc/collections.md) and
 hour and then by sales channel.
 
 The [KTX verification study](https://github.com/glynskyi/pur/tree/main/tool/ktx)
-checks models of 242 public members of KTX 2.2.0 and 2.2.1, including a
-counterexample to a selector call count and the fix. The study uses the
+checks models of all 242 public members of KTX 2.2.1. It also reproduces
+the 2.2.0 singleton selector bug and verifies the fix in 2.2.1. The study uses the
 shared collection translator for 22 implementations. Its KTX-specific
 contracts run separately from the Pur CLI.
 

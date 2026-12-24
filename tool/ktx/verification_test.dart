@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:ktx/ktx.dart';
+import 'package:pur/pur.dart' show checkContracts;
 import 'package:test/test.dart';
 
 import 'challenges.dart';
@@ -219,24 +220,51 @@ void main() {
       expect(input.sortedWith((a, b) => compareValues(a.$1, b.$1)), expected);
     }
   });
-  test(
-    'singleton contradicts the selector promise in the published archive',
-    () {
-      var calls = 0;
-      expect(
-        [42].sortedBy((v) {
-          calls++;
-          return v;
-        }),
-        [42],
-      );
-      expect(
-        calls,
-        0,
-        reason: 'Re-check the selector law if the release changes.',
-      );
-    },
-  );
+  test('the default inventory and checks describe the installed release', () {
+    expect(src.version, '2.2.1');
+    expect(
+      case_study.coverage(book),
+      File('tool/ktx/coverage.md').readAsStringSync(),
+    );
+    expect(() => case_study.build(src, patched: true), throwsStateError);
+  });
+
+  test('singletons invoke the selector once and propagate its exception', () {
+    var calls = 0;
+    expect(
+      [42].sortedBy((v) {
+        calls++;
+        return v;
+      }),
+      [42],
+    );
+    expect(calls, 1);
+    final input = [42];
+    final error = StateError('key unavailable');
+    expect(() => input.sortBy<int>((_) => throw error), throwsA(same(error)));
+    expect(input, [42]);
+  });
+
+  test('restoring the 2.2.0 early return violates the 2.2.1 law at n=1', () {
+    const id = 'stableSortBy';
+    final member = src.members[id]!;
+    final body = member.node as BlockFunctionBody;
+    final short = (body.block.statements.first as IfStatement).thenStatement;
+    final text = File('${root.path}/${member.path}').readAsStringSync();
+    final reverted = Surface(
+      root,
+      edits: {
+        member.path: text.replaceRange(short.offset, short.end, 'return;'),
+      },
+    )..checkHeader(lock);
+    final original = book.all[id]!.models.single;
+    final regression = case_study.build(reverted).all[id]!.models.single;
+    expect(checkContracts(original).issues, isEmpty);
+    final issue = checkContracts(regression).issues.single;
+    expect(issue.code, 'ensures_failed');
+    expect(issue.message, contains('n=1, result=0'));
+  });
+
   test('empty numeric domain and signed overflow are explicit limitations', () {
     expect(() => <Never>[].sum, throwsA(isA<TypeError>()));
     expect(

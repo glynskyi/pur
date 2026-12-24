@@ -15,7 +15,14 @@ import 'source.dart';
 import 'strings.dart';
 import 'values.dart';
 
-Book build(Surface src, {bool singletonFix = false}) {
+Book build(Surface src, {bool patched = false}) {
+  final singletonFix = switch ((src.version, patched)) {
+    ('2.2.0', _) => patched,
+    ('2.2.1', false) => true,
+    _ => throw StateError(
+      'Expected ktx 2.2.0 or 2.2.1. Use --singleton-fix only on patched 2.2.0.',
+    ),
+  };
   final b = Book(src, singletonFix: singletonFix);
   values(b);
   comparisons(b);
@@ -80,7 +87,8 @@ void compareDocs(Surface src, File file) {
   print('dartdoc: exact agreement on ${names.length} public names.');
 }
 
-String coverage(Book book, {String version = '2.2.0'}) {
+String coverage(Book book) {
+  final version = book.surface.version;
   final report = StringBuffer();
   report.writeln('# KTX $version contract inventory');
   report.writeln();
@@ -134,26 +142,16 @@ Future<void> main(List<String> args) async {
       ? await Surface.package()
       : Directory(options['root']!);
   final src = Surface(root);
-  final version = RegExp(
-    r'^version:\s+(2\.2\.[01])\s*$',
-    multiLine: true,
-  ).firstMatch(File('${root.path}/pubspec.yaml').readAsStringSync())?.group(1);
-  if (version == null || (patched && version != '2.2.0')) {
-    throw StateError(
-      'Expected ktx 2.2.0 or 2.2.1. Use --singleton-fix only on patched 2.2.0.',
-    );
-  }
-  final singletonFix = patched || version == '2.2.1';
   final lock = File('tool/ktx/surface.lock');
   src.checkHeader(lock);
   if (options['dartdoc'] case final String file) compareDocs(src, File(file));
-  final b = build(src, singletonFix: singletonFix);
+  final b = build(src, patched: patched);
   final batch = Batch();
   for (final p in b.all.values) {
     batch.add(p);
   }
   final mutated = altered(root, src)..checkHeader(lock);
-  final changed = build(mutated, singletonFix: singletonFix);
+  final changed = build(mutated, patched: patched);
   final controls = Batch();
   for (final (id, _, _, title) in challenges) {
     controls.add(changed.all[id]!, refute: title);
@@ -164,9 +162,10 @@ Future<void> main(List<String> args) async {
       'Reconcile coverage with the API index before proceeding.',
     );
   }
+  final target = patched ? '2.2.0 + singleton fix' : src.version;
   final direct = api.where((p) => p.conditions.isEmpty).length;
   print(
-    '${b.all.length}/${src.members.length} members, ${api.length} public (${api.length - direct} with SMT, $direct by reduction).',
+    'KTX $target · ${b.all.length}/${src.members.length} members, ${api.length} public (${api.length - direct} with SMT, $direct by reduction).',
   );
   for (final solver in [PurSolver.z3, PurSolver.cvc5]) {
     await checkArithmetic(b, solver);
@@ -180,14 +179,14 @@ Future<void> main(List<String> args) async {
     final folder = Directory(out)..createSync(recursive: true);
     void write(String name, String text) =>
         File('${folder.path}/$name').writeAsStringSync(text);
-    write('coverage.md', coverage(b, version: version));
+    write('coverage.md', coverage(b));
     write('checks.smt2', batch.smt);
     write('negative.smt2', controls.smt);
     write('arithmetic.dart', arithmetic(b));
     write(
       'report.json',
       const JsonEncoder.withIndent('  ').convert({
-        'target': patched ? '2.2.0 + singleton fix' : version,
+        'target': target,
         'scope': 'Conditional on the model and source reductions in tool/ktx/README.md',
         'public': api.length,
         'conditions': batch.count,
