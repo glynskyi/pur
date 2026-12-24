@@ -71,6 +71,31 @@ const challenges = [
   ('KtxNumIterable.average', 'count++', 'count--', 'denominator'),
   ('KtxNumIterable.sum', 'sum +=', 'sum -=', 'no-overflow induction'),
   (
+    'KtxIterableTransform.mapNotNull',
+    '?transform(element)',
+    'if (false) ?transform(element)',
+    'output size',
+  ),
+  (
+    'KtxIterableIndexed.mapIndexed',
+    'transform(index, element)',
+    'transform(0, element)',
+    'output item',
+  ),
+  (
+    'KtxIterableIndexed.mapIndexedTo',
+    'transform(index, element)',
+    'transform(element, index)',
+    'output item',
+  ),
+  (
+    'KtxMap.mapValues',
+    'transform(key, value)',
+    'transform(value, key)',
+    'lookup',
+  ),
+  ('KtxMap.toList', '(key, value)', '(value, key)', 'output item'),
+  (
     'KtxIterableTransform.filterNot',
     '!predicate(element)',
     'predicate(element)',

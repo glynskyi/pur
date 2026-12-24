@@ -56,10 +56,8 @@ void dictionaries(Book b) {
     'KtxIterableOfPairs.toMap',
     'Last value and first insertion order for each pair key.',
   );
-  final fields = pairs.read(
-    '=>{for(final(key,value)in this)«key|value»:«key|value»};',
-  );
-  pairs.put(fields[0], fields[1], 'key', 'value');
+  final fields = pairs.derive('self', map: true);
+  pairs.put(fields.key!, fields.value, 'first', 'second', guard: fields.guard);
   final fromEntries = rule(
     'KtxIterableOfEntries.toMap',
     'Entry iteration with last value per key, by Map.fromEntries.',
@@ -78,10 +76,14 @@ void dictionaries(Book b) {
     '$a.associateWith',
     'Element keys with the last projected value.',
   );
-  final [arg] = withValue.read(
-    '=>{for($iterable)element:valueSelector(«element|null»),};',
+  final entry = withValue.derive('self', map: true);
+  withValue.put(
+    entry.key!,
+    entry.value,
+    'element',
+    'fn0(element)',
+    guard: entry.guard,
   );
-  withValue.put('element', 'f($arg)', 'element', 'f(element)');
   for (final group in [true, false]) {
     final name = group ? 'groupBy' : 'associateBy';
     final claim = group
@@ -124,14 +126,13 @@ void dictionaries(Book b) {
       'KtxMap.map${keys ? "Keys" : "Values"}',
       'Transform ${keys ? "keys" : "values"} in entry order with last-write wins.',
     );
-    final [arg] = p.read(
-      '=>{for($entries)${keys ? "transform(«key,value|value,key»):value" : "key:transform(«key,value|value,key»)"},};',
-    );
+    final step = p.derive('self.entries', map: true);
     p.put(
-      keys ? 'f($arg)' : 'key',
-      keys ? 'value' : 'f($arg)',
-      keys ? 'f(key,value)' : 'key',
-      keys ? 'value' : 'f(key,value)',
+      step.key!,
+      step.value,
+      keys ? 'fn0(key,value)' : 'key',
+      keys ? 'value' : 'fn0(key,value)',
+      guard: step.guard,
     );
   }
   for (final id in ['filter', 'filterNot', 'filterKeys', 'filterValues']) {
@@ -144,21 +145,19 @@ void dictionaries(Book b) {
       'KtxMap.$id',
       'Retain the ordered entries satisfying ${id == "filterNot" ? "!" : ""}predicate($arg).',
     );
-    final [guard] = p.read(
-      '=>{for($entries)if(«predicate($arg)|!predicate($arg)»)key:value,};',
-    );
+    final step = p.derive('self.entries', map: true);
     p.put(
+      step.key!,
+      step.value,
       'key',
       'value',
-      'key',
-      'value',
-      guard: guard.startsWith('!') ? '!isMatch' : 'isMatch',
-      keep: id == 'filterNot' ? '!isMatch' : 'isMatch',
+      guard: step.guard,
+      keep: 'isFn0($arg)==${id != "filterNot"}',
     );
   }
   final list = rule('KtxMap.toList', 'One pair per entry in iteration order.');
-  final parts = list.read('=>[for($entries)(«key|value»,«key|value»),];');
-  list.emit('pair(${parts.join(",")})', 'pair(key,value)');
+  final parts = list.derive('self.entries');
+  list.emit(parts.value, 'pair(key,value)', take: parts.guard);
   for (final throws in [true, false]) {
     final p = rule(
       'KtxMap.${throws ? "getValue" : "getOrElseIfMissing"}',

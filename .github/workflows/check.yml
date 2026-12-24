@@ -53,5 +53,13 @@ jobs:
           git -C "$target" apply --no-index "$PWD/tool/ktx/selector.patch"
           dart run tool/ktx/verify.dart --root="$target" --singleton-fix
           (cd "$target" && dart test test/collections/selector_cardinality_test.dart)
+          fixed="$RUNNER_TEMP/ktx-2.2.1"
+          mkdir "$fixed"
+          curl -fsSL --retry 3 https://pub.dev/api/archives/ktx-2.2.1.tar.gz -o "$fixed.tgz"
+          echo "21d318968c6b49f9474e76a87f09f065dd9078575b5b37f27a621fbab79c543e  $fixed.tgz" | sha256sum -c -
+          tar xzf "$fixed.tgz" -C "$fixed"
+          (cd "$fixed" && dart pub get && dart doc --output "$RUNNER_TEMP/fixed-api")
+          dart run tool/ktx/verify.dart --root="$fixed" --dartdoc="$RUNNER_TEMP/fixed-api/index.json" --out="$RUNNER_TEMP/fixed-results"
+          (cd "$fixed" && dart test test/collections/selector_cardinality_test.dart)
       - if: matrix.dependencies == 'upgrade'
         run: dart run tool/test_consumer.dart

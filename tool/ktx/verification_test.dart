@@ -64,7 +64,14 @@ void main() {
         final other = edited.members[m.id]!;
         expect(other.body, isNot(m.body));
         expect(
-          () => other.read(book.all[m.id]!.schema),
+          () {
+            final original = book.all[m.id]!;
+            if (original.schema case final schema?) {
+              other.read(schema);
+            } else {
+              Proof(other, original.law, []).derive(original.equation!.source);
+            }
+          },
           throwsStateError,
           reason: m.id,
         );
@@ -96,6 +103,44 @@ void main() {
       'int step = 2',
     );
     expect(() => different.checkHeader(lock), throwsStateError);
+  });
+
+  test('collection equations are independent of syntax and local names', () {
+    final automatic = book.all.values.where((p) => p.equation != null);
+    expect(automatic, hasLength(22));
+    expect(automatic.every((p) => p.schema == null), isTrue);
+    const id = 'KtxIterableTransform.mapNotNull';
+    final member = src.members[id]!;
+    final file = File('${root.path}/${member.path}').readAsStringSync();
+    Surface rewrite(String body) => Surface(
+      root,
+      edits: {
+        member.path: file.replaceRange(
+          member.node.offset,
+          member.node.end,
+          body,
+        ),
+      },
+    )..checkHeader(lock);
+    final refactor = rewrite('''{
+      final out = <R>[];
+      for (final row in this) {
+        final converted = transform(row);
+        if (converted != null) out.add(converted);
+      }
+      return out;
+    }''');
+    final derived = case_study.build(refactor).all[id]!;
+    expect((Batch()..add(derived)).smt, (Batch()..add(book.all[id]!)).smt);
+    final effect = rewrite('''{
+      final out = <R>[];
+      for (final row in this) {
+        print(row);
+        if (transform(row) case final r?) out.add(r);
+      }
+      return out;
+    }''');
+    expect(() => case_study.build(effect), throwsStateError);
   });
 
   test('unexpected effects and unmodelled control flow fail closed', () {

@@ -80,18 +80,23 @@ void compareDocs(Surface src, File file) {
   print('dartdoc: exact agreement on ${names.length} public names.');
 }
 
-String coverage(Book book) {
+String coverage(Book book, {String version = '2.2.0'}) {
   final report = StringBuffer();
-  report.writeln('# KTX 2.2.0 contract inventory');
+  report.writeln('# KTX $version contract inventory');
   report.writeln();
   report.writeln(
-    book.singletonFix
+    version == '2.2.0' && book.singletonFix
         ? 'Candidate with the singleton fix. Source links point to the original release.'
         : 'Published source. See [model, assumptions and counterexamples](README.md) before relying on these claims.',
   );
   report.writeln();
   report.writeln(
     'Numbers count model obligations per solver. R means reduction to primitives or a checked callee. The translation from Dart to the model is trusted in both cases.',
+  );
+  final automatic = book.all.values.where((p) => p.equation != null).length;
+  report.writeln();
+  report.writeln(
+    'AST marks the $automatic implementations translated by the shared collection translator. Other rows use dedicated rules.',
   );
   final members = book.all.values.toList()
     ..sort((a, b) => a.member.id.compareTo(b.member.id));
@@ -104,10 +109,10 @@ String coverage(Book book) {
     for (final p in members.where((p) => p.member.internal == internal)) {
       final m = p.member;
       final url =
-          'https://github.com/glynskyi/ktx/blob/2.2.0/${m.path}#L${m.line}';
+          'https://github.com/glynskyi/ktx/blob/$version/${m.path}#L${m.line}';
       final law = p.law.replaceAll('|', r'\|');
       report.writeln(
-        '| [`${m.id}`]($url) | ${p.conditions.isEmpty ? "R" : p.conditions.length} | $law |',
+        '| [`${m.id}`]($url) | ${p.conditions.isEmpty ? "R" : p.conditions.length} | ${p.equation == null ? "" : "**AST** "}$law |',
       );
     }
   }
@@ -115,7 +120,7 @@ String coverage(Book book) {
 }
 
 Future<void> main(List<String> args) async {
-  final singletonFix = args.contains('--singleton-fix');
+  final patched = args.contains('--singleton-fix');
   final options = <String, String>{};
   for (final arg in args) {
     if (arg == '--singleton-fix') continue;
@@ -129,14 +134,16 @@ Future<void> main(List<String> args) async {
       ? await Surface.package()
       : Directory(options['root']!);
   final src = Surface(root);
-  if (!RegExp(
-    r'^version:\s+2\.2\.0\s*$',
+  final version = RegExp(
+    r'^version:\s+(2\.2\.[01])\s*$',
     multiLine: true,
-  ).hasMatch(File('${root.path}/pubspec.yaml').readAsStringSync())) {
+  ).firstMatch(File('${root.path}/pubspec.yaml').readAsStringSync())?.group(1);
+  if (version == null || (patched && version != '2.2.0')) {
     throw StateError(
-      'Expected ktx 2.2.0. Review the new release before changing the pinned target.',
+      'Expected ktx 2.2.0 or 2.2.1. Use --singleton-fix only on patched 2.2.0.',
     );
   }
+  final singletonFix = patched || version == '2.2.1';
   final lock = File('tool/ktx/surface.lock');
   src.checkHeader(lock);
   if (options['dartdoc'] case final String file) compareDocs(src, File(file));
@@ -173,14 +180,14 @@ Future<void> main(List<String> args) async {
     final folder = Directory(out)..createSync(recursive: true);
     void write(String name, String text) =>
         File('${folder.path}/$name').writeAsStringSync(text);
-    write('coverage.md', coverage(b));
+    write('coverage.md', coverage(b, version: version));
     write('checks.smt2', batch.smt);
     write('negative.smt2', controls.smt);
     write('arithmetic.dart', arithmetic(b));
     write(
       'report.json',
       const JsonEncoder.withIndent('  ').convert({
-        'target': singletonFix ? '2.2.0 + singleton fix' : '2.2.0',
+        'target': patched ? '2.2.0 + singleton fix' : version,
         'scope': 'Conditional on the model and source reductions in tool/ktx/README.md',
         'public': api.length,
         'conditions': batch.count,
@@ -193,7 +200,8 @@ Future<void> main(List<String> args) async {
               'internal': p.member.internal,
               'claim': p.law,
               'depends': p.uses,
-              'instructionSchema': p.schema,
+              'instructionSchema': ?p.schema,
+              'equation': ?p.equation?.toJson(),
               'sourceTokens': p.member.body,
               'reductions': p.reductions,
               'checks': [

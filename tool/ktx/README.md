@@ -1,6 +1,6 @@
-# Checking KTX 2.2.0 with Pur, Z3 and cvc5
+# Checking KTX 2.2.0 and 2.2.1 with Pur, Z3 and cvc5
 
-[Browse the contracts by function](coverage.md) · [KTX on pub.dev](https://pub.dev/packages/ktx/versions/2.2.0) · [Candidate fix and tests](selector.patch)
+[Browse the contracts by function](coverage.md) · [KTX on pub.dev](https://pub.dev/packages/ktx/versions/2.2.0) · [Fix in 2.2.1](https://pub.dev/packages/ktx/versions/2.2.1/changelog)
 
 Can a caller rely on a sorting selector to run once for each occurrence?
 Try a list with one item.
@@ -19,12 +19,14 @@ promises one call per item. The [shared helper](https://github.com/glynskyi/ktx/
 returns before building the keys for lengths below two. This also suppresses
 an exception that the selector would have thrown. Six entry points reach
 the helper, including two adapters in `with_collection.dart`. The original
-358 tests passed before adding the two regressions.
+358 tests passed before adding the two regressions. Version 2.2.1 includes
+the [fix and regression tests](selector.patch). The same example prints
+`(42, 1)` there.
 
 This study checks **specific mathematical models with an explicit trust
 boundary**. It covers the entire API inventory. It does not certify every
-behavior of the Dart program. People wrote the translation rules and chose
-the invariants. The solvers check their formulas. A missing premise, an
+behavior of the Dart program. A shared AST translator derives 22 implementations.
+People wrote the remaining rules and chose the invariants and specifications. The solvers check their formulas. A missing premise, an
 incorrect reduction or an incomplete specification can still hide a defect.
 
 ## Reproduce the checks
@@ -39,19 +41,19 @@ dart run tool/ktx/verify.dart --out=build/ktx
 
 KTX is an exact development dependency. No edits to the pub cache are
 needed. The default command reads the package selected by the Dart package
-configuration. CI also downloads the archive from pub.dev, checks its
-SHA-256 and compares every name against an independently built Dartdoc
+configuration. CI also downloads both archives from pub.dev, checks their
+SHA-256 digests and compares every name against an independently built Dartdoc
 index. The verifier fails on unsupported bodies, missing coverage, cycles
 between proofs, solver errors, unknown answers and inconsistent premises.
 
 | Target | Public inventory | Direct SMT obligations | Rejected mutations |
 | --- | ---: | ---: | ---: |
-| 2.2.0 | 242 / 242 | 588 | 46 |
-| 2.2.0 with the singleton fix | 242 / 242 | 587 | 46 |
+| 2.2.0 | 242 / 242 | 588 | 51 |
+| 2.2.1 | 242 / 242 | 587 | 51 |
 
-Each solver checks the same obligations. The published version has one
+Each solver checks the same obligations. Version 2.2.0 has one
 additional obligation establishing the counterexample at length one. Its
-verified call count is `n < 2 ? 0 : n`. Only the candidate checks `calls == n`.
+verified call count is `n < 2 ? 0 : n`. Version 2.2.1 checks `calls == n`.
 The count concerns callbacks that return normally.
 
 The inventory includes 214 methods, 14 top-level functions, 13 properties
@@ -62,8 +64,8 @@ checked member. For example, `KtxTriple.second` selects component two,
 and `scan` passes the original arguments to `runningFold`. These reductions
 are checked in Dart. A reflexive equality counts as a reduction only.
 
-This is a research tool in the repository. The distributed `pur` command
-does not learn a new collection rule from installing KTX. The regular
+The KTX specifications and induction rules live in the repository.
+The [AST translator](../../doc/translation.md) also ships in Pur. The regular
 `PurVerifier` checks 12 clauses on five arithmetic fragments extracted by
 the rules. The rest uses a dedicated verification-condition generator in
 [proof.dart](proof.dart). The arithmetic fragments, including the upper
@@ -71,17 +73,17 @@ bound for a window, are emitted in `arithmetic.dart` for inspection.
 
 ## Audit a result
 
-* `report.json` records every member, source location, matched instructions,
+* `report.json` records every member, source location, derived equation or instruction schema,
   dependencies, reductions, hypotheses and conclusions.
 * `checks.smt2` contains paired satisfiability queries. For hypotheses H and
   conclusion C, the first must return `sat` for H. The next must return
   `unsat` for H together with `¬C`. The variables range over all values
   satisfying H. The queries do not enumerate a sample of lists.
-* `negative.smt2` uses [46 deliberate source changes](challenges.dart) in
+* `negative.smt2` uses [51 deliberate source changes](challenges.dart) in
   memory. The precondition and the negated conclusion must both be
   satisfiable together. A parse error cannot pass a negative control.
 * `coverage.md` links the claims to the published source. R means reduction.
-  The checked-in inventory records the published version.
+  The checked-in inventory records the 2.2.0 baseline.
 
 To replay the positive solver inputs directly, run
 
@@ -91,33 +93,44 @@ cvc5 --incremental build/ktx/checks.smt2
 dart run pur --solver=z3 build/ktx/arithmetic.dart
 ```
 
-For the proposed change, work on a disposable copy. The patch also adds
-tests covering the four direct entry points and the two forwarding methods.
+To check the published fix, use a separate output directory.
 
 ```sh
-dart pub unpack ktx@2.2.0 --output=build
-target=build/ktx-2.2.0
-git -C "$target" apply --no-index "$PWD/tool/ktx/selector.patch"
-dart run tool/ktx/verify.dart --root="$target" --singleton-fix --out=build/ktx-fixed
-(cd "$target" && dart test)
+dart pub unpack ktx@2.2.1 --output=build
+target=build/ktx-2.2.1
+dart run tool/ktx/verify.dart --root="$target" --out=build/ktx-fixed
+(cd "$target" && dart pub get && dart test)
 ```
 
-The candidate changes observable behavior. Singleton selectors now run
-and can throw. The version on pub.dev retains its original behavior.
+The verifier selects the singleton law from the pinned version and
+checks the corresponding implementation. To reproduce the original
+experiment, apply `selector.patch` to a copy of 2.2.0 and pass
+`--singleton-fix`. CI checks both paths.
 
 ## How source and mathematics meet
 
 [The Dart front end](source.dart) parses every Dart file in `lib/`. The
 [surface lock](surface.lock) records imports, exports, declared types,
-signatures and defaults. Each rule consumes a full token sequence,
-including exceptional paths and returns. Markers such as `«<|<=»` select
-a finite operand. The checker extracts the actual operand and checks the
-reconstructed tokens. The rule interprets that operand in its formulas.
-Additional statements cannot be ignored. A test replaces all 240 public
-function bodies and checks each rejection independently. The stored field
-and constructor have separate rules.
+signatures and defaults. For entries marked **AST** in the inventory,
+[Pur](../../lib/src/translation.dart) walks the function body, binds local
+variables and derives the input, guard and output update. For example, a
+collection-for with `?transform(element)` and a loop with a final local,
+a null check and `add` give the same solver obligations. No method name
+or KTX body template participates in that translation.
 
-The link from those instruction schemas to the formulas is **manual**.
+The specification is separate. For a list it states which input to read,
+which items to keep, and which value or sequence to append. For a map it
+specifies the key and value written. Changing a predicate, swapping
+callback arguments or losing a projection changes the implementation
+terms compared with that specification. The report keeps both sides.
+
+The remaining rules consume a full token sequence, including exceptional
+paths and returns. Markers such as `«<|<=»` select a finite operand. The
+checker extracts the actual operand and checks the reconstructed tokens.
+Each such rule interprets that operand manually. A test replaces all 240
+public function bodies and checks each rejection independently. The stored
+field and constructor have separate rules.
+
 There is no verified Dart operational semantics here. In particular,
 the SMT solver cannot check that a human selected enough invariants or
 that the model of an SDK call matches a custom implementation. A passing

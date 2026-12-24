@@ -51,22 +51,18 @@ extension Prefix on Proof {
 }
 
 const indexed = 'final (index,element) in indexed';
-const entries = 'final MapEntry(:key,:value) in entries';
 const iterable = 'final element in this';
 const transform = 'KtxIterableTransform';
 const indices = 'KtxIterableIndexed';
 
 void sequences(Book b) {
   final rule = b.rule;
-  for (final (owner, loop, arg) in [
-    (transform, iterable, 'element'),
-    (indices, indexed, 'index,element'),
-    ('KtxMap', entries, 'key,value'),
+  for (final (owner, source, arg) in [
+    (transform, 'self', 'element'),
+    (indices, 'self.indexed', 'index,element'),
+    ('KtxMap', 'self.entries', 'key,value'),
   ]) {
-    final first = arg.split(',').first;
-    final last = arg.split(',').last;
-    final single = first == last;
-    final input = single ? '«element|null»' : '«$first,$last|$last,$first»';
+    final single = owner == transform;
     final suffix = owner == indices
         ? 'Indexed'
         : owner == 'KtxMap'
@@ -87,29 +83,19 @@ void sequences(Book b) {
         '$owner.$id',
         '${to ? "Append to the destination" : "Produce in iteration order"}${spread ? " all items of" : ""} ${nullable ? "non-null " : ""}transform($arg) results.',
       );
-      final call = 'transform($input)';
-      final comma =
-          single ||
-              owner == indices && !spread && !nullable ||
-              owner == 'KtxMap' && !nullable
-          ? ','
-          : '';
-      final [actual] = p.read(
-        to
-            ? '{ for($loop){${nullable ? "if($call case final result?)destination.add(result);" : "destination.add($call);"}}return destination;}'
-            : '=> [for($loop)${nullable
-                  ? "?"
-                  : spread
-                  ? "..."
-                  : ""}$call$comma];',
+      final step = p.derive(
+        source,
+        destination: to ? 'p0' : null,
+        spread: spread,
       );
+      final expected = 'fn${to ? 1 : 0}($arg)';
       p.emit(
-        'f($actual)',
-        'f($arg)',
+        step.value,
+        expected,
         destination: to,
         spread: spread,
-        take: nullable ? 'f($actual)!=nil' : 'true',
-        keep: nullable ? 'f($arg)!=nil' : 'true',
+        take: step.guard,
+        keep: nullable ? '$expected!=nil' : 'true',
       );
     }
     if (owner != 'KtxMap') {
@@ -118,14 +104,12 @@ void sequences(Book b) {
         '$owner.${negate ? "filterNot" : "filterIndexed"}',
         'Keep the ordered subsequence where the predicate is ${!negate}.',
       );
-      final [guard] = p.read(
-        '=> [for($loop) if(«!predicate($arg)|predicate($arg)»)element,];',
-      );
+      final step = p.derive(source);
       p.emit(
+        step.value,
         'element',
-        'element',
-        take: guard.startsWith('!') ? '!isMatch' : 'isMatch',
-        keep: negate ? 'isMatch==false' : 'isMatch==true',
+        take: step.guard,
+        keep: 'isFn0($arg)==${!negate}',
       );
     }
   }
@@ -193,8 +177,8 @@ void sequences(Book b) {
     'KtxIterableOfIterables.flatten',
     'Concatenation in outer and inner iteration order.',
   );
-  flat.read('=>[for(final elements in this)...elements];');
-  flat.emit('elements', 'elements', spread: true);
+  final flatten = flat.derive('self', spread: true);
+  flat.emit(flatten.value, 'element', take: flatten.guard, spread: true);
   final slice = rule(
     'KtxListSlice.slice',
     'Gather in index order, preserving repeated indices. The first invalid access raises RangeError.',

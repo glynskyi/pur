@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 
+import 'package:pur/translation.dart';
+
 import 'source.dart';
 
 /// Small verification conditions in quantifier-free integer arithmetic with
@@ -85,7 +87,35 @@ class Proof(this.member, this.law, this.uses) {
   final models = <String>[];
   void model(String source) => models.add(source);
 
-  late final String schema;
+  String? schema;
+  CollectionEquation? equation;
+
+  /// Only the domain and output shape are part of the specification here.
+  /// The implementation's predicate, key and payload come from the AST.
+  CollectionEquation derive(
+    String input, {
+    bool map = false,
+    bool spread = false,
+    String? destination,
+  }) {
+    if (member.consumed) throw StateError('Duplicate proof of ${member.id}');
+    try {
+      final result = translateCollection(member.node as FunctionBody);
+      if (result.source != input ||
+          (result.key != null) != map ||
+          result.spread != spread ||
+          result.destination != destination) {
+        throw StateError(
+          '${member.location}: unexpected iteration or output. ${result.toJson()}',
+        );
+      }
+      member.consumed = true;
+      return equation = result;
+    } on UnsupportedTranslation catch (error) {
+      throw StateError('${member.location}: $error');
+    }
+  }
+
   List<String> read(String template) {
     final operands = member.read(template);
     schema = template;

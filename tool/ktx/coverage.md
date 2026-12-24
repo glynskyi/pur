@@ -4,6 +4,8 @@ Published source. See [model, assumptions and counterexamples](README.md) before
 
 Numbers count model obligations per solver. R means reduction to primitives or a checked callee. The translation from Dart to the model is trusted in both cases.
 
+AST marks the 22 implementations translated by the shared collection translator. Other rows use dedicated rules.
+
 ## Public API
 
 | Source | SMT | Contract in the model |
@@ -59,19 +61,19 @@ Numbers count model obligations per solver. R means reduction to primitives or a
 | [`KtxIterableAssociate.associate`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_associate.dart#L15) | 5 | Map transformed pairs, retaining the last value for each key. |
 | [`KtxIterableAssociate.associateBy`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_associate.dart#L29) | 5 | Keep the last element per key in first-key order. |
 | [`KtxIterableAssociate.associateByTo`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_associate.dart#L43) | 5 | Keep the last element per key in first-key order. Reuse the destination. |
-| [`KtxIterableAssociate.associateWith`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_associate.dart#L58) | 5 | Element keys with the last projected value. |
+| [`KtxIterableAssociate.associateWith`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_associate.dart#L58) | 5 | **AST** Element keys with the last projected value. |
 | [`KtxIterableAssociate.groupBy`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_associate.dart#L71) | 5 | Append each element in iteration order to its key bucket. |
 | [`KtxIterableAssociate.groupByTo`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_associate.dart#L85) | 9 | Append each element in iteration order to its key bucket. Reuse the destination. |
 | [`KtxIterableAssociate.groupingBy`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_associate.dart#L99) | R | Bind source and key selector without iteration. |
 | [`KtxIterableCount.count`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_aggregate.dart#L11) | 3 | Number of matches, or cardinality for an omitted predicate. |
 | [`KtxIterableCount.none`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_aggregate.dart#L26) | 1 | True iff the number of matches is zero. |
-| [`KtxIterableIndexed.filterIndexed`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L333) | 4 | Keep the ordered subsequence where the predicate is true. |
-| [`KtxIterableIndexed.flatMapIndexed`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L324) | 4 | Produce in iteration order all items of transform(index,element) results. |
+| [`KtxIterableIndexed.filterIndexed`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L333) | 4 | **AST** Keep the ordered subsequence where the predicate is true. |
+| [`KtxIterableIndexed.flatMapIndexed`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L324) | 4 | **AST** Produce in iteration order all items of transform(index,element) results. |
 | [`KtxIterableIndexed.foldIndexed`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L375) | 2 | Left fold returning the final accumulator with zero-based indices. |
 | [`KtxIterableIndexed.forEachIndexed`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L343) | 4 | One ordered callback per element. |
-| [`KtxIterableIndexed.mapIndexed`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L286) | 4 | Produce in iteration order transform(index,element) results. |
-| [`KtxIterableIndexed.mapIndexedNotNull`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L314) | 4 | Produce in iteration order non-null transform(index,element) results. |
-| [`KtxIterableIndexed.mapIndexedTo`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L299) | 4 | Append to the destination transform(index,element) results. |
+| [`KtxIterableIndexed.mapIndexed`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L286) | 4 | **AST** Produce in iteration order transform(index,element) results. |
+| [`KtxIterableIndexed.mapIndexedNotNull`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L314) | 4 | **AST** Produce in iteration order non-null transform(index,element) results. |
+| [`KtxIterableIndexed.mapIndexedTo`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L299) | 4 | **AST** Append to the destination transform(index,element) results. |
 | [`KtxIterableIndexed.onEachIndexed`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L358) | 4 | One ordered callback per element, returning the held sequence. |
 | [`KtxIterableIndexed.reduceIndexed`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L392) | 1 | One pass. On empty throw StateError, otherwise reduce from index one. |
 | [`KtxIterableIndexed.reduceIndexedOrNull`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L406) | 1 | One pass. On empty return null, otherwise reduce from index one. |
@@ -79,8 +81,8 @@ Numbers count model obligations per solver. R means reduction to primitives or a
 | [`KtxIterableIndexed.runningReduceIndexed`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L453) | 7 | Left reduction seeded with element zero, first callback index one. Empty returns []. |
 | [`KtxIterableIndexed.scanIndexed`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L440) | R | Same prefix values and seed as runningFoldIndexed. |
 | [`KtxIterableOfEntries.toMap`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L591) | 5 | Entry iteration with last value per key, by Map.fromEntries. |
-| [`KtxIterableOfIterables.flatten`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L546) | 4 | Concatenation in outer and inner iteration order. |
-| [`KtxIterableOfPairs.toMap`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L578) | 5 | Last value and first insertion order for each pair key. |
+| [`KtxIterableOfIterables.flatten`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L546) | 4 | **AST** Concatenation in outer and inner iteration order. |
+| [`KtxIterableOfPairs.toMap`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L578) | 5 | **AST** Last value and first insertion order for each pair key. |
 | [`KtxIterableOfPairs.unzip`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L560) | 8 | Both projections have the input length and preserve order. |
 | [`KtxIterableRandom.random`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L483) | 1 | Choose an input occurrence, StateError on empty. No distribution claim. |
 | [`KtxIterableRandom.randomOrNull`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L494) | 1 | Choose an input occurrence, null on empty. No distribution claim. |
@@ -94,10 +96,10 @@ Numbers count model obligations per solver. R means reduction to primitives or a
 | [`KtxIterableSort.sortedWith`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_sort.dart#L16) | R | Stable copy under the supplied comparator. |
 | [`KtxIterableTransform.chunked`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L118) | 2 | Consecutive nonempty blocks cover every input occurrence exactly once. |
 | [`KtxIterableTransform.distinctBy`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L176) | 5 | Emit exactly the first occurrence of each selector key. |
-| [`KtxIterableTransform.filterNot`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L47) | 4 | Keep the ordered subsequence where the predicate is false. |
+| [`KtxIterableTransform.filterNot`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L47) | 4 | **AST** Keep the ordered subsequence where the predicate is false. |
 | [`KtxIterableTransform.ifEmpty`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L271) | 2 | Call the fallback exactly when empty and otherwise keep identity. |
-| [`KtxIterableTransform.mapNotNull`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L19) | 4 | Produce in iteration order non-null transform(element) results. |
-| [`KtxIterableTransform.mapNotNullTo`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L32) | 4 | Append to the destination non-null transform(element) results. |
+| [`KtxIterableTransform.mapNotNull`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L19) | 4 | **AST** Produce in iteration order non-null transform(element) results. |
+| [`KtxIterableTransform.mapNotNullTo`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L32) | 4 | **AST** Append to the destination non-null transform(element) results. |
 | [`KtxIterableTransform.onEach`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L257) | 4 | One ordered callback per element, returning the held sequence. |
 | [`KtxIterableTransform.partition`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L158) | 9 | Stable disjoint partition of occurrences, with matching items first. |
 | [`KtxIterableTransform.reduceOrNull`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/iterable_transform.dart#L190) | 3 | Left reduction seeded with element zero. Empty returns null. |
@@ -143,22 +145,22 @@ Numbers count model obligations per solver. R means reduction to primitives or a
 | [`KtxListSort.sortBy`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/list.dart#L193) | 2 | Stable ascending key order in place. Selector skipped for a singleton. |
 | [`KtxListSort.sortByDescending`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/list.dart#L208) | 2 | Stable descending key order in place. Selector skipped for a singleton. |
 | [`KtxListWithCollection.sortByDescending`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/with_collection.dart#L96) | R | Delegate to KtxListSort.sortByDescending. Stable descending key order in place. Selector skipped for a singleton. |
-| [`KtxMap.filter`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map.dart#L85) | 5 | Retain the ordered entries satisfying predicate(key,value). |
-| [`KtxMap.filterKeys`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map.dart#L107) | 5 | Retain the ordered entries satisfying predicate(key). |
-| [`KtxMap.filterNot`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map.dart#L96) | 5 | Retain the ordered entries satisfying !predicate(key,value). |
-| [`KtxMap.filterValues`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map.dart#L118) | 5 | Retain the ordered entries satisfying predicate(value). |
-| [`KtxMap.flatMap`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map.dart#L53) | 4 | Produce in iteration order all items of transform(key,value) results. |
+| [`KtxMap.filter`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map.dart#L85) | 5 | **AST** Retain the ordered entries satisfying predicate(key,value). |
+| [`KtxMap.filterKeys`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map.dart#L107) | 5 | **AST** Retain the ordered entries satisfying predicate(key). |
+| [`KtxMap.filterNot`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map.dart#L96) | 5 | **AST** Retain the ordered entries satisfying !predicate(key,value). |
+| [`KtxMap.filterValues`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map.dart#L118) | 5 | **AST** Retain the ordered entries satisfying predicate(value). |
+| [`KtxMap.flatMap`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map.dart#L53) | 4 | **AST** Produce in iteration order all items of transform(key,value) results. |
 | [`KtxMap.getOrElseIfMissing`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map.dart#L149) | 2 | Return the stored value including null. Only absence invokes the fallback. |
 | [`KtxMap.getValue`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map.dart#L131) | 2 | Return the stored value including null. Only absence throws StateError. |
 | [`KtxMap.ifEmpty`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map.dart#L192) | 2 | Call the fallback exactly when empty and otherwise keep identity. |
-| [`KtxMap.mapKeys`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map.dart#L65) | 5 | Transform keys in entry order with last-write wins. |
-| [`KtxMap.mapNotNull`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map.dart#L43) | 4 | Produce in iteration order non-null transform(key,value) results. |
-| [`KtxMap.mapToList`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map.dart#L16) | 4 | Produce in iteration order transform(key,value) results. |
-| [`KtxMap.mapToListTo`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map.dart#L29) | 4 | Append to the destination transform(key,value) results. |
-| [`KtxMap.mapValues`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map.dart#L75) | 5 | Transform values in entry order with last-write wins. |
+| [`KtxMap.mapKeys`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map.dart#L65) | 5 | **AST** Transform keys in entry order with last-write wins. |
+| [`KtxMap.mapNotNull`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map.dart#L43) | 4 | **AST** Produce in iteration order non-null transform(key,value) results. |
+| [`KtxMap.mapToList`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map.dart#L16) | 4 | **AST** Produce in iteration order transform(key,value) results. |
+| [`KtxMap.mapToListTo`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map.dart#L29) | 4 | **AST** Append to the destination transform(key,value) results. |
+| [`KtxMap.mapValues`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map.dart#L75) | 5 | **AST** Transform values in entry order with last-write wins. |
 | [`KtxMap.onEach`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map.dart#L169) | 4 | One key/value callback per entry. Return the receiver. |
 | [`KtxMap.onEachIndexed`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map.dart#L181) | 5 | Call once per entry with its zero-based index. Return the receiver. |
-| [`KtxMap.toList`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map.dart#L159) | 4 | One pair per entry in iteration order. |
+| [`KtxMap.toList`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map.dart#L159) | 4 | **AST** One pair per entry in iteration order. |
 | [`KtxMapAggregate.all`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map_aggregate.dart#L24) | 1 | Every entry passes, including vacuous truth. |
 | [`KtxMapAggregate.any`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map_aggregate.dart#L14) | 1 | Some entry passes. |
 | [`KtxMapAggregate.count`](https://github.com/glynskyi/ktx/blob/2.2.0/lib/src/collections/map_aggregate.dart#L42) | 1 | Number of matching entries or the map size. |
