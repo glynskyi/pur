@@ -38,5 +38,20 @@ jobs:
       - run: dart run pur --solver=cvc5 --check-lock example
       - run: dart run example/solver.dart z3
       - run: dart run example/solver.dart cvc5
+      - run: dart test tool/ktx/verification_test.dart
+      - name: Check KTX contracts, API inventory and singleton regression
+        if: matrix.dependencies == 'upgrade'
+        run: |
+          target="$RUNNER_TEMP/ktx"
+          curl -fsSL --retry 3 https://pub.dev/api/archives/ktx-2.2.0.tar.gz -o "$RUNNER_TEMP/ktx.tgz"
+          echo "72438b9b2cbb5ba4a7c3be51817156ca0df8dd45bed50213523311ba662f0ab3  $RUNNER_TEMP/ktx.tgz" | sha256sum -c -
+          mkdir "$target"
+          tar xzf "$RUNNER_TEMP/ktx.tgz" -C "$target"
+          (cd "$target" && dart pub get && dart doc --output "$RUNNER_TEMP/ktx-api")
+          dart run tool/ktx/verify.dart --root="$target" --dartdoc="$RUNNER_TEMP/ktx-api/index.json" --out="$RUNNER_TEMP/ktx-results"
+          diff -u tool/ktx/coverage.md "$RUNNER_TEMP/ktx-results/coverage.md"
+          git -C "$target" apply --no-index "$PWD/tool/ktx/selector.patch"
+          dart run tool/ktx/verify.dart --root="$target" --singleton-fix
+          (cd "$target" && dart test test/collections/selector_cardinality_test.dart)
       - if: matrix.dependencies == 'upgrade'
         run: dart run tool/test_consumer.dart

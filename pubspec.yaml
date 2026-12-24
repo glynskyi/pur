@@ -19,6 +19,8 @@ dev_dependencies:
   bloc_concurrency: ^0.3.0
   # Older test frontends look for an SDK snapshot removed in Dart 3.
   frontend_server_client: ^4.0.0
+  # Source under verification in tool/ktx. Do not silently change the target.
+  ktx: 2.2.0
   lints: ^6.0.0
   test: ^1.29.0
 

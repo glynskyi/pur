@@ -185,6 +185,11 @@ upstream filtering. See [the collection rules](doc/collections.md) and
 [runnable code](example/collections.dart) for a report grouped first by
 hour and then by sales channel.
 
+The [KTX verification study](https://github.com/glynskyi/pur/tree/main/tool/ktx)
+checks models of 242 public members of KTX 2.2.0. It includes a real
+counterexample to a selector call count, a candidate fix and the solver
+inputs. These source-specific rules run separately from the Pur CLI.
+
 ### What if the grand total is right?
 
 A shop earns 40 online and 60 in store. Swapping the two categories

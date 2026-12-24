@@ -1,0 +1,72 @@
+diff --git a/lib/src/collections/internal.dart b/lib/src/collections/internal.dart
+index d1cfaab..755f8a5 100644
+--- a/lib/src/collections/internal.dart
++++ b/lib/src/collections/internal.dart
+@@ -128,7 +128,11 @@ void stableSortBy<T, R extends Comparable<Object?>>(
+   R? Function(T element) selector, {
+   bool descending = false,
+ }) {
+-  if (list.length < 2) return;
++  if (list.length < 2) {
++    // Even a single element has a key. The selector can have effects or throw.
++    if (list.isNotEmpty) selector(list.first);
++    return;
++  }
+   final elements = list.toList(growable: false);
+   final keys = [for (final element in elements) selector(element)];
+   final order = List<int>.generate(elements.length, itself, growable: false);
+diff --git a/test/collections/selector_cardinality_test.dart b/test/collections/selector_cardinality_test.dart
+new file mode 100644
+index 0000000..882d0e1
+--- /dev/null
++++ b/test/collections/selector_cardinality_test.dart
+@@ -0,0 +1,49 @@
++import 'package:ktx/ktx.dart';
++import 'package:ktx/with_collection.dart' as compat;
++import 'package:test/test.dart';
++
++void main() {
++  test(
++    'sorting evaluates the selector once per occurrence, even on a singleton',
++    () {
++      for (final n in [0, 1, 2, 15, 16, 17, 33]) {
++        final values = List<int>.generate(n, (i) => n - i);
++        final seen = <int>[];
++        int key(int item) {
++          seen.add(item);
++          return item % 3;
++        }
++
++        void checkCalls() {
++          expect(seen, values, reason: 'length $n');
++          seen.clear();
++        }
++
++        expect(values.sortedBy(key), hasLength(n));
++        checkCalls();
++        expect(KtxIterableSort(values).sortedByDescending(key), hasLength(n));
++        checkCalls();
++        [...values].sortBy(key);
++        checkCalls();
++        KtxListSort([...values]).sortByDescending(key);
++        checkCalls();
++        expect(
++          compat.KtxIterableWithCollection(values).sortedByDescending(key),
++          hasLength(n),
++        );
++        checkCalls();
++        compat.KtxListWithCollection([...values]).sortByDescending(key);
++        checkCalls();
++      }
++    },
++  );
++
++  test('a throwing selector propagates before a singleton can be mutated', () {
++    final values = [42];
++    expect(
++      () => values.sortBy<int>((_) => throw StateError('bad key')),
++      throwsStateError,
++    );
++    expect(values, [42]);
++  });
++}
