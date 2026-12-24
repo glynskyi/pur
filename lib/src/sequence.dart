@@ -52,12 +52,12 @@ final class Sequence(
   );
   late final watched = {
     for (final s in steps)
-      if (s.yielded == null) s.target,
+      if (s.valueLabel == null) s.target,
   };
   bool _hasExit = false;
 
   void check(FunctionBody body) {
-    final yields = steps.any((s) => s.yielded != null);
+    final yields = steps.any((s) => s.valueLabel != null && !s.returned);
     if (body.isGenerator != yields ||
         (body.isGenerator && (!body.isAsynchronous || _inTry))) {
       unsupported(
@@ -177,30 +177,7 @@ final class Sequence(
           unsupported(stmt.offset, 'Cannot follow yield*.');
         }
         _rejectNested(expression);
-        final value = _unwrap(expression);
-        final result = <_Cursor>{};
-        for (final cursor in positions) {
-          final n = cursor.next;
-          final step = n < steps.length ? steps[n] : null;
-          final label = step?.yielded;
-          if (label == null) {
-            throw Problem(
-              stmt.offset,
-              'sequence_failed',
-              '$name: expected "${step?.source ?? 'no more steps'}", found yield.',
-            );
-          }
-          if (value is! SimpleIdentifier ||
-              !_refersTo(value, cursor.bindings[label]!)) {
-            throw Problem(
-              expression.offset,
-              'argument_mismatch',
-              '$name: expected yield of the value bound to "$label".',
-            );
-          }
-          result.add((next: n + 1, bindings: cursor.bindings));
-        }
-        return result;
+        return _publish(expression, positions, returning: false);
       case ExpressionStatement(:final expression):
         if (expression is ThrowExpression || expression is RethrowExpression) {
           _rejectNested(expression);
@@ -224,6 +201,38 @@ final class Sequence(
           '$name: sequence supports direct calls, eager locals, if/else, return and throw.',
         );
     }
+  }
+
+  Set<_Cursor> _publish(
+    Expression expression,
+    Set<_Cursor> positions, {
+    required bool returning,
+  }) {
+    final action = returning ? 'return' : 'yield';
+    final value = _unwrap(expression);
+    final result = <_Cursor>{};
+    for (final cursor in positions) {
+      final n = cursor.next;
+      final step = n < steps.length ? steps[n] : null;
+      final label = step?.valueLabel;
+      if (label == null || step!.returned != returning) {
+        throw Problem(
+          expression.offset,
+          'sequence_failed',
+          '$name: expected "${step?.source ?? 'no more steps'}", found $action.',
+        );
+      }
+      if (value is! SimpleIdentifier ||
+          !_refersTo(value, cursor.bindings[label]!)) {
+        throw Problem(
+          expression.offset,
+          'argument_mismatch',
+          '$name: expected $action of the value bound to "$label".',
+        );
+      }
+      result.add((next: n + 1, bindings: cursor.bindings));
+    }
+    return result;
   }
 
   void _rejectNested(Expression e, [Expression? allowed]) {
@@ -264,6 +273,9 @@ final class Sequence(
       }
     }
     _rejectNested(root, call);
+    if (isReturn && steps.last.returned && steps.last.valueLabel != null) {
+      return _publish(root, positions, returning: true);
+    }
     if (call is! MethodInvocation || !watched.contains(_name(call))) {
       return positions;
     }
@@ -315,6 +327,10 @@ final class Sequence(
 /// Check all occurrences, including conditional work and error cleanup. An
 /// await owned by a nested callback says nothing about its enclosing future.
 void checkAwaits(String name, Clause clause, FunctionBody body) {
+  if (clause.text.contains('->')) {
+    _checkCallback(name, clause, body);
+    return;
+  }
   final names = clause.text.split(',').map((s) => s.trim()).toSet();
   if (names.any((s) => !_step.hasMatch(s) || s.startsWith('await '))) {
     throw Problem(
@@ -329,14 +345,7 @@ void checkAwaits(String name, Clause clause, FunctionBody body) {
   for (final call in calls.found) {
     final target = _name(call);
     missing.remove(target);
-    AstNode parent = call;
-    while (parent.parent is ParenthesizedExpression) {
-      parent = parent.parent!;
-    }
-    if (parent.parent is! AwaitExpression ||
-        call.thisOrAncestorOfType<FunctionBody>() != body ||
-        call.isCascaded ||
-        call.isNullAware) {
+    if (!_joined(call, body)) {
       throw Problem(
         call.offset,
         'awaits_failed',
@@ -350,5 +359,93 @@ void checkAwaits(String name, Clause clause, FunctionBody body) {
       'awaits_failed',
       '$name: no direct call to ${missing.join(", ")}.',
     );
+  }
+}
+
+bool _joined(
+  MethodInvocation call,
+  FunctionBody body, {
+  bool allowReturn = false,
+}) {
+  if (call.thisOrAncestorOfType<FunctionBody>() != body ||
+      call.isCascaded ||
+      call.isNullAware) {
+    return false;
+  }
+  AstNode root = call;
+  while (root.parent is ParenthesizedExpression) {
+    root = root.parent!;
+  }
+  if (root.parent is AwaitExpression) return true;
+  if (!allowReturn ||
+      body.isGenerator ||
+      root.parent is! ReturnStatement &&
+          root.parent is! ExpressionFunctionBody) {
+    return false;
+  }
+  final declaration = body.parent;
+  final type = switch (declaration) {
+    MethodDeclaration(:final returnType) => returnType,
+    FunctionExpression(parent: FunctionDeclaration(:final returnType)) =>
+      returnType,
+    _ => null,
+  };
+  return type is NamedType &&
+      type.name.lexeme == 'Future' &&
+      type.question == null;
+}
+
+/// The author names a wrapper which waits for its callback, e.g.
+/// `@awaits lock.synchronized -> store.write`. Check both edges and reject
+/// a second write outside the callback, even if it is awaited there.
+void _checkCallback(String name, Clause clause, FunctionBody body) {
+  final chain = clause.text.split('->').map((part) => part.trim()).toList();
+  if (chain.length != 2 ||
+      chain.first == chain.last ||
+      !chain.every(_identifier.hasMatch)) {
+    throw Problem(
+      clause.offset,
+      'invalid_contract',
+      'Use @awaits wrapper.call -> store.write with two different call names.',
+    );
+  }
+  final outer = chain.first, inner = chain.last;
+  Never fail(int at, String reason) =>
+      throw Problem(at, 'awaits_failed', '$name: $reason');
+  final calls = _Calls({outer, inner});
+  body.accept(calls);
+  final wrappers = calls.found.where((call) => _name(call) == outer);
+  if (wrappers.isEmpty) fail(clause.offset, 'No direct call to $outer.');
+  final callbacks = <FunctionBody, bool>{};
+  for (final wrapper in wrappers) {
+    if (!_joined(wrapper, body, allowReturn: true)) {
+      fail(wrapper.offset, 'Await $outer or return its Future directly.');
+    }
+    final args = wrapper.argumentList.arguments;
+    if (args case [FunctionExpression(:final parameters, :final body)]
+        when parameters?.parameters.isEmpty == true &&
+            body.isAsynchronous &&
+            !body.isGenerator) {
+      callbacks[body] = false;
+    } else {
+      unsupported(
+        wrapper.offset,
+        'Pass one inline () async callback to $outer.',
+      );
+    }
+  }
+  for (final call in calls.found.where((call) => _name(call) == inner)) {
+    final owner = call.thisOrAncestorOfType<FunctionBody>();
+    if (owner == null ||
+        !callbacks.containsKey(owner) ||
+        !_joined(call, owner)) {
+      fail(call.offset, 'Directly await $inner inside the $outer callback.');
+    }
+    callbacks[owner] = true;
+  }
+  for (final callback in callbacks.entries) {
+    if (!callback.value) {
+      fail(callback.key.offset, 'Missing await $inner inside $outer.');
+    }
   }
 }

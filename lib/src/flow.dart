@@ -15,7 +15,7 @@ final class _Step(
   final bool awaited,
   final String? capture,
   final Expression? pattern, {
-  final String? yielded,
+  final String? valueLabel,
   final bool returned = false,
 });
 
@@ -26,7 +26,7 @@ List<_Step> _parseSteps(String text, int offset) {
   final steps = <_Step>[];
   for (final source in text.split('->').map((s) => s.trim())) {
     if (steps.lastOrNull?.returned ?? false) {
-      invalid('The return call must be the last step.');
+      invalid('The return must be the last step.');
     }
     if (source.startsWith('yield ')) {
       final value = source.substring(6).trim();
@@ -34,14 +34,21 @@ List<_Step> _parseSteps(String text, int offset) {
         invalid('Use yield with a label bound by an earlier call.');
       }
       unused.remove(value);
-      steps.add(_Step(source, '', false, null, null, yielded: value));
+      steps.add(_Step(source, '', false, null, null, valueLabel: value));
       continue;
     }
     final returned = source.startsWith('return ');
-    if (returned && steps.any((s) => s.yielded != null)) {
+    if (returned && steps.any((s) => s.valueLabel != null)) {
       invalid('A generator cannot return a value.');
     }
     var rest = returned ? source.substring(7).trimLeft() : source;
+    if (returned && captures.contains(rest)) {
+      unused.remove(rest);
+      steps.add(
+        _Step(source, '', false, null, null, valueLabel: rest, returned: true),
+      );
+      continue;
+    }
     final binding = returned ? null : _capture.firstMatch(rest);
     final label = binding?[1];
     if (binding != null) {
