@@ -150,6 +150,28 @@ These [structural checks](doc/verification.md#following-a-variant-through-a-list
 apply at each annotated boundary. Test the complete path with representative
 responses, including required and intentionally filtered events.
 
+### Would a different loop return the same items?
+
+Page offsets start at zero. Display numbers start at one. Keep valid offsets
+in order, including duplicates. A length check would miss a wrong page.
+
+```dart
+/// @ensures result == [for (final x in offsets) if (0 <= x && x < count) x + 1]
+List<int> pageNumbers(List<int> offsets, int count) =>
+    offsets.where((v) => v < count && v >= 0).map((v) => 1 + v).toList();
+```
+
+Change `v >= 0` to `v > 0`. Pur finds the missing page for `element=0`.
+The [loop version](example/collections.dart) uses a local and `add`.
+Both forms translate to the same decision and value for an arbitrary
+input item. Pur also checks that the increment fits a signed 64-bit integer.
+
+To see the equations for a function, run
+`dart run pur --translate=pageNumbers example/collections.dart` in a checkout.
+This inspection command also works on unannotated code. Run the normal
+contract check to verify a claim. See [AST translation](doc/translation.md)
+for supported syntax, the proof and its assumptions.
+
 ### Lists and grouped totals
 
 Eight departures are scheduled. Even an empty departure needs a row.
@@ -186,9 +208,10 @@ upstream filtering. See [the collection rules](doc/collections.md) and
 hour and then by sales channel.
 
 The [KTX verification study](https://github.com/glynskyi/pur/tree/main/tool/ktx)
-checks models of 242 public members of KTX 2.2.0. It includes a real
-counterexample to a selector call count, a candidate fix and the solver
-inputs. These source-specific rules run separately from the Pur CLI.
+checks models of 242 public members of KTX 2.2.0 and 2.2.1, including a
+counterexample to a selector call count and the fix. The study uses the
+shared collection translator for 22 implementations. Its KTX-specific
+contracts run separately from the Pur CLI.
 
 ### What if the grand total is right?
 

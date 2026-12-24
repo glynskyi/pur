@@ -1,3 +1,15 @@
+## 0.11.0
+
+- Check ordered integer list results with a comprehension in `@ensures`.
+  Compare a filter and projection over any finite input length and report
+  a witness for an extra, omitted or incorrect item. Check signed native
+  overflow even in unused eager locals.
+- Derive collection equations from the Dart AST with `--translate=NAME`
+  or `package:pur/translation.dart`. Inspect the input, guard and output
+  update for a loop, comprehension or a simple `where` / `map` pipeline.
+- See [the translation guide](doc/translation.md) and the
+  [page number example](example/collections.dart).
+
 ## 0.10.0
 
 - Compare the storage keys, accessor types and store used by two repository

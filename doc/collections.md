@@ -17,6 +17,7 @@ dart test test/examples_test.dart
 
 | Postcondition | What it establishes under the assumptions below |
 | --- | --- |
+| [Ordered list comprehension](translation.md) | Compare a filter and projection on arbitrary integer items and positions |
 | `result.length == 8` | A plain list literal, literal-sized `List.generate` or supported loop produces eight items |
 | `result.length == picks.length` | A direct `picks.map(...).toList()` produces one output per input |
 | `result[i].slot == i + 1` | At every zero-based output index `i` in a nonempty counted loop, the stored slot is the one-based counter |
