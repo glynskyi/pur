@@ -1,6 +1,6 @@
 name: pur
-description: Static verification for Dart and Flutter. Check contracts, cache writes, grouped totals, awaits and BLoC races with the CLI or build_runner. Optional Z3 or cvc5 support.
-version: 0.12.0
+description: Formal verification for Dart and Flutter. Check contracts, stable sorting, cache writes, awaits and BLoC races with the CLI or build_runner. Optional Z3 or cvc5 support.
+version: 0.13.0
 repository: https://github.com/glynskyi/pur
 issue_tracker: https://github.com/glynskyi/pur/issues
 

@@ -25,7 +25,7 @@ void main() {
       expect(report.issues, isEmpty);
       count += report.clauses;
     }
-    expect(count, 86);
+    expect(count, 89);
   });
 
   test('reduce readings and evaluate a key even for a singleton', () {

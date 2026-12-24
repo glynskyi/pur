@@ -81,6 +81,9 @@ example/rules.dart :: stockAfterReservation @ensures requested <= available || r
 example/rules.dart :: stockAfterReservation @ensures requested > available || result + requested == available
 example/rules.dart :: stockAfterReservation @ensures result >= 0 && result <= available
 example/rules.dart :: stockAfterReservation @requires available >= 0 && requested >= 0
+example/sorting.dart :: dispatch @ensures sorted(queue, by: priority, descending: true, stable: true)
+example/sorting.dart :: ranked @ensures sorted(items, compare, stable: true)
+example/sorting.dart :: reorder @ensures sorted(times, stable: true)
 example/workflows.dart :: Feed.watch @sequence cached = await read(key) -> yield cached -> fresh = await fetch(key) -> await write(key, fresh) -> yield fresh
 example/workflows.dart :: Notes.optimisticSave @sequence showDraft(draft) -> await api.save(draft)
 example/workflows.dart :: Notes.remove @sequence await cache.evict

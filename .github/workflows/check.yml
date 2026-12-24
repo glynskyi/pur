@@ -65,13 +65,14 @@ jobs:
           diff -u tool/ktx/coverage.md "$RUNNER_TEMP/fixed-results/coverage.md"
           (cd "$fixed" && dart test test/collections/selector_cardinality_test.dart)
           dart run tool/ktx/regression.dart "$pristine" "$fixed" --offline
-      - name: Prove stable sorting on the unmodified KTX archive
+      - name: Prove general sorting rules and verify the unmodified KTX archive
         if: matrix.dependencies == 'upgrade'
         run: |
           curl -fsSL --retry 3 https://github.com/dafny-lang/dafny/releases/download/v4.11.0/dafny-4.11.0-x64-ubuntu-22.04.zip -o "$RUNNER_TEMP/dafny.zip"
           echo "a46a9ff7cdd720f7955854c78e95df13f4cfe6b80691b05f8654fe19e8267179  $RUNNER_TEMP/dafny.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/dafny.zip" -d "$RUNNER_TEMP"
           export DAFNY="$RUNNER_TEMP/dafny/dafny"
+          "$DAFNY" verify tool/sort/Rules.dfy --cores 2 --verification-time-limit 60 --resource-limit 8000000
           dart run tool/ktx/sort/check.dart --root="$RUNNER_TEMP/ktx-2.2.1" --mutations --out="$RUNNER_TEMP/sort-proof"
           cmp tool/ktx/sort/Sort.dfy "$RUNNER_TEMP/sort-proof/Sort.dfy"
       - if: matrix.dependencies == 'upgrade'

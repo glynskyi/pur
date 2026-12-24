@@ -5,8 +5,13 @@ final class ContractReport {
     this.clauses,
     Iterable<ContractIssue> issues, {
     Iterable<String> contracts = const [],
+    Iterable<SortProof> sortProofs = const [],
   }) : issues = List.unmodifiableOf(issues),
-       contracts = List.unmodifiableOf(contracts);
+       contracts = List.unmodifiableOf(contracts),
+       sortProofs = List.unmodifiableOf(sortProofs);
+
+  /// Successfully discharged sorting contracts, including the rule used.
+  final List<SortProof> sortProofs;
 
   /// Declaration names and rules, without file or line numbers.
   /// Only attached directives are listed. Check [passed] before baselining.
@@ -20,6 +25,51 @@ final class ContractReport {
 
   /// True if every clause passed. Check [clauses] to detect an empty input.
   bool get passed => issues.isEmpty;
+}
+
+/// Evidence for one sorted permutation of a list parameter.
+final class SortProof {
+  /// Records a verified contract and its proof rule.
+  const SortProof({
+    required this.declaration,
+    required this.input,
+    required this.rule,
+    required this.inPlace,
+    required this.stable,
+    required this.descending,
+  });
+
+  /// Qualified function name.
+  final String declaration;
+
+  /// List at entry, before any writes.
+  final String input;
+
+  /// Induction rule or library contract used by the verifier.
+  final String rule;
+
+  /// The function sorts the parameter itself. Otherwise it returns a copy.
+  final bool inPlace;
+
+  /// Preservation of equal-key order was requested and proved.
+  final bool stable;
+
+  /// The contract reverses the order of unequal keys.
+  final bool descending;
+
+  /// Whether this proof relies on the SDK sorting contract.
+  bool get usesSdkSort => rule == 'indexed' || rule == 'listSort';
+
+  /// Machine-readable evidence for the CLI and builder.
+  Map<String, Object> toJson() => {
+    'declaration': declaration,
+    'input': input,
+    'rule': rule,
+    'inPlace': inPlace,
+    'stable': stable,
+    'descending': descending,
+    'usesSdkSort': usesSdkSort,
+  };
 }
 
 /// Concrete input for replaying a failed value or call-count contract.

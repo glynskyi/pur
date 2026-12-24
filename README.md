@@ -8,6 +8,10 @@ The value checker uses symbolic execution to search for an input that breaks a
 rule. The workflow checks inspect the structure of your code. Both produce
 file and line diagnostics that can fail CI.
 
+For [custom sorting functions](doc/sorting.md), Pur infers loop invariants
+from Dart source. Check that the sort finishes, keeps every occurrence and
+preserves the input order of ties with `/// @ensures sorted(items, stable: true)`.
+
 Pur can also [turn a counterexample into a test](#save-a-failing-test).
 In KTX 2.2.0 a one-item sort skipped the selector. Pur found the input
 `[42]`, generated a failing Dart test and verified the corrected call count
@@ -65,6 +69,7 @@ Put one directive per documentation line, above any annotations such as
 | Risk | Contract | What gets checked |
 | --- | --- | --- |
 | A debit spends too much | `@requires amount <= credit` | The assumption at each supported call in another verified function |
+| Equal-priority jobs change places | [`@ensures sorted(jobs, by: priority, stable: true)`](#will-tied-jobs-keep-their-place) | Order, preservation of every item and stability |
 | A loop counts invoices due today as overdue | `@ensures result == days.where((x) => x > 0).length` | Initial count and update for every prefix |
 | A callback skips a singleton | `@ensures calls(selector) == length` | Total invocations for each possible input length |
 | A submit handler saves twice | `@ensures calls(repository.save) == 1` | Direct invocations on normal returns |
@@ -87,6 +92,35 @@ Put one directive per documentation line, above any annotations such as
 | Edits start running concurrently | `@transformer Edit sequential` | One direct `on<Edit>` registration with the named transformer |
 | An old request replaces a newer result | [`@ensures latest(Track, Poll)`](#which-request-wins) | Check direct BLoC emissions after each await, including errors and fallbacks |
 | A failed refresh shows stale data | `@emits catch Loading -> Failed` | Named states emitted by the catch path, paired with a normal path rule |
+
+### Will tied jobs keep their place?
+
+For a dispatcher, two jobs with priority 3 must stay in arrival order.
+Changing `<` to `<=` in the loop below still puts high-priority jobs first,
+but reverses ties. Pur reports `sort_stability` on that comparison.
+
+```dart
+class const Job(final int priority, final String label);
+
+/// @ensures sorted(jobs, by: (j) => j.priority, descending: true, stable: true)
+void dispatch(List<Job> jobs) {
+  for (var i = 1; i < jobs.length; i++) {
+    final job = jobs[i];
+    var j = i;
+    while (j > 0 && jobs[j - 1].priority < job.priority) {
+      jobs[j] = jobs[j - 1];
+      j--;
+    }
+    jobs[j] = job;
+  }
+}
+```
+
+Pur checks each pass for an arbitrary input length. It tracks individual
+occurrences, so accidentally overwriting a job with its neighbor also fails.
+Use `dart run pur --json lib` to see the inferred rule. For this loop it is
+`insertion`. The [sorting guide](doc/sorting.md) covers other algorithms,
+comparator assumptions and how to prove stable ordering with an SDK sort.
 
 ### Which shift gets a scan at midnight?
 
@@ -644,6 +678,7 @@ Running `flutter build` by itself does not invoke this checker.
 | --- | --- |
 | [Invoice](example/main.dart) | Coupon redemption |
 | [Time windows](example/intervals.dart) | A timestamp filter and two adjacent shifts with no gaps or duplicate scans |
+| [Sorting](example/sorting.dart) | Ticket priorities, in-place ordering and an original-index tie breaker |
 | [Loops and call counts](example/reductions.dart) | Overdue invoices, bounded timesheets, peak demand and a single save |
 | [Business rules](example/rules.dart) | Stock reservation, page limits, adjacent time windows, team access, retry backoff, delivery estimates |
 | [Composition](example/composition.dart) | Credit checks across calls, alert severity escalation |

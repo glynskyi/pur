@@ -12,6 +12,7 @@ import 'linear.dart';
 import 'proof.dart';
 import 'report.dart';
 import 'sequence.dart';
+import 'sort.dart';
 import 'transformer.dart';
 
 /// Checks Pur directives such as `/// @ensures` without executing [source].
@@ -83,13 +84,16 @@ PreparedChecks prepareChecks(
   }
   final count = clauses.length;
   final contracts = <String>[];
+  final sorts = <SortProof>[];
   if (count == 0) return empty();
   if (parsed.errors.isNotEmpty) {
     for (final error in parsed.errors) {
       report(Problem(error.offset, 'syntax', error.message));
     }
   } else {
-    parsed.unit.accept(_Checker(clauses, contracts, report, proofs, imports));
+    parsed.unit.accept(
+      _Checker(clauses, contracts, report, proofs, imports, sorts),
+    );
     for (final clause in clauses.values) {
       report(
         Problem(
@@ -106,7 +110,12 @@ PreparedChecks prepareChecks(
           ? a.column.compareTo(b.column)
           : a.line.compareTo(b.line),
     );
-    return ContractReport(count, issues, contracts: contracts);
+    return ContractReport(
+      count,
+      issues,
+      contracts: contracts,
+      sortProofs: sorts,
+    );
   });
 }
 
@@ -131,6 +140,7 @@ final class _Checker(
   final void Function(Problem) report,
   final List<Verification> proofs,
   final Map<String, String> imports,
+  final List<SortProof> sorts,
 ) extends RecursiveAstVisitor<void> {
   Iterable<Clause> _rules(AnnotatedNode node, String name) sync* {
     final tokens = node.documentationComment?.tokens ?? <Token>[];
@@ -223,6 +233,32 @@ final class _Checker(
     final emissions = <Clause>[];
     for (final clause in _rules(node, name)) {
       switch (clause.kind) {
+        case 'ensures' when RegExp(r'^sorted\s*\(').hasMatch(clause.text):
+          proofs.add((decisions) {
+            try {
+              sorts.add(
+                proveSort(
+                  node,
+                  '${declarationScope(node)}$name',
+                  parameters,
+                  body,
+                  clause,
+                  decisions,
+                  imports,
+                ),
+              );
+            } on Problem catch (error) {
+              report(error);
+            } on Inconclusive catch (error) {
+              report(
+                Problem(
+                  clause.offset,
+                  'inconclusive',
+                  '$name: ${error.reason}',
+                ),
+              );
+            }
+          });
         case 'ensures' when RegExp(r'^calls\s*\(').hasMatch(clause.text):
           counts.add(clause);
         case 'ensures' when clause.text.startsWith('case '):

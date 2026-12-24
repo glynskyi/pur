@@ -102,6 +102,7 @@ Future<void> main(List<String> args) async {
     }
     final issues = <ContractIssue>[];
     final contracts = <String>[];
+    final sorts = <Map<String, Object>>[];
     verifier = await PurVerifier.start(
       solver: solver ?? PurSolver.builtin,
       timeout: Duration(milliseconds: timeoutMs ?? 5000),
@@ -117,6 +118,7 @@ Future<void> main(List<String> args) async {
       final file = p.relative(path).split(p.separator).join('/');
       contracts.addAll(report.contracts.map((c) => '$file :: $c'));
       issues.addAll(report.issues);
+      sorts.addAll(report.sortProofs.map((s) => {'path': file, ...s.toJson()}));
     }
     contracts.sort();
     final empty =
@@ -139,6 +141,7 @@ Future<void> main(List<String> args) async {
           'solver': verifier.solver.name,
           'queries': verifier.queries,
           if (args.contains('--list')) 'contracts': contracts,
+          if (sorts.isNotEmpty) 'sortProofs': sorts,
           if (writer != null) ...{
             'regressions': writer.paths.toList(),
             'skippedRegressions': writer.skipped,

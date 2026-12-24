@@ -1,3 +1,18 @@
+## 0.13.0
+
+- Prove ordered permutations with `@ensures sorted(items)`. Add `stable: true`
+  for ties, `descending: true` to reverse the order or supply a comparator,
+  integer key function or final integer field.
+- Infer loop invariants for supported insertion, bubble, exchange and
+  selection sorts. Check index bounds, progress and preservation of each
+  occurrence. Diagnose missing passes, duplicate writes and tie reversals.
+- Check SDK sort wrappers separately. Verify an original-index tie breaker
+  when stability is required. Inspect `ContractReport.sortProofs` or CLI
+  `--json` for the rule and any reliance on the SDK sorting contract.
+- See the [sorting guide](doc/sorting.md) and
+  [runnable examples](example/sorting.dart). The built-in checker needs no
+  external solver.
+
 ## 0.12.0
 
 - Prove counts, bounded sums, folds and nonempty reductions by induction

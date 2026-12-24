@@ -18,6 +18,15 @@ String? _elementType(TypeAnnotation? type) {
       : null;
 }
 
+// Share model resolution with the sorting verifier. A key projection must
+// have the same type and mutability checks as an integer total.
+void requireIntegerField(
+  AnnotatedNode node,
+  Map<String, String> imports,
+  String type,
+  String field,
+) => _Models(node, imports).requireInt(type, field);
+
 /// Read only declarations that participate in the collection calculation.
 /// Imported source offsets must never be reported against the caller's file.
 final class _Models(

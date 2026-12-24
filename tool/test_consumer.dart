@@ -151,6 +151,38 @@ List<int> pages(List<int> xs, int end) =>
     await run(build, failure: 'missing item');
     source.writeAsStringSync(pages);
     await run(build);
+    final sorting = File('example/sorting.dart').readAsStringSync();
+    source.writeAsStringSync(sorting);
+    final checked = await run([...cli, '--write-lock', '--json']);
+    if (jsonDecode(checked) case {
+      'passed': true,
+      'sortProofs': [
+        {'rule': 'insertion', 'stable': true, 'usesSdkSort': false},
+        {'rule': 'bubble', 'inPlace': true},
+        {'rule': 'indexed', 'usesSdkSort': true},
+      ],
+    }) {
+      stdout.writeln('The CLI explained three sorting proofs.');
+    } else {
+      throw StateError(checked);
+    }
+    await run(build);
+    for (final (before, after, code) in [
+      ('< priority(ticket)', '<= priority(ticket)', 'sort_stability'),
+      ('times[j + 1] = t;', 'times[j + 1] = times[j];', 'sort_permutation'),
+      (r'a.$1.compareTo(b.$1)', r'b.$1.compareTo(a.$1)', 'stability_unproved'),
+    ]) {
+      source.writeAsStringSync(sorting.replaceFirst(before, after));
+      await run([...cli, '--check-lock'], failure: code);
+      await run(build, failure: code);
+    }
+    source.writeAsStringSync(sorting);
+    await run([...cli, '--check-lock']);
+    await run(build);
+    stdout.writeln(
+      'The CLI and builder rejected three broken sorts and recovered.',
+    );
+
     final tracking = File('example/events.dart').readAsStringSync();
     source.writeAsStringSync(tracking);
     await run([...cli, '--write-lock']);
