@@ -12,8 +12,8 @@ check. Other misspellings can look like unrelated tags. Inspect `--list`
 when adding rules. Use `--check-lock` to protect existing ones.
 
 The checker assumes well-typed Dart and ordinary, unshadowed core and library
-names. For [list contracts](collections.md) it also reads selected model
-and mapper declarations from direct imports. There is no general resolution of types,
+names. For [list contracts](collections.md) and [call counts](induction.md#count-invocations)
+it can read selected model, mapper and helper declarations from direct imports. There is no general resolution of types,
 inheritance, aliases or overloaded operators. Run static analysis separately. Unmarked callers, overrides and
 other event registrations need their own contracts or tests.
 
@@ -77,6 +77,13 @@ pairs to 1,024 per step.
 If a limit is reached, extract a smaller rule. Unsupported reachable code
 and inconclusive results cause a failing check. The default uses no external
 process. See [the SMT model](solvers.md) for the other backends.
+
+For an integer accumulator, [prefix induction](induction.md) compares two
+updates over the same list. For a callback or repository method, the
+[invocation check](induction.md#count-invocations) follows counts through
+branches, loops and one helper. In both cases an inconclusive result fails
+the check. The [test generator](induction.md#generate-a-test) requires
+concrete inputs and a public signature it knows how to call.
 
 ## Time windows
 

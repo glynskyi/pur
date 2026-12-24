@@ -1,3 +1,18 @@
+## 0.12.0
+
+- Prove counts, bounded sums, folds and nonempty reductions by induction
+  over integer lists. Report an unproved induction step separately from
+  a concrete counterexample.
+- Check `@ensures calls(selector) == length` and limits on direct repository
+  calls. Follow early returns, collection loops and one local or imported
+  callback helper.
+- Generate Dart or Flutter tests from supported counterexamples with
+  `dart run pur --generate-regressions`. The CLI preserves existing tests
+  and reports their paths in JSON. The API exposes `ContractIssue.counterexample`.
+- See [the examples](example/reductions.dart), [the guide](doc/induction.md)
+  and the [KTX regression](https://github.com/glynskyi/pur/tree/main/tool/ktx#one-contract-two-implementations)
+  found with one contract across two releases.
+
 ## 0.11.0
 
 - Check ordered integer list results with a comprehension in `@ensures`.

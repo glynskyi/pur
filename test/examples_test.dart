@@ -12,6 +12,7 @@ import '../example/errors.dart';
 import '../example/events.dart';
 import '../example/intervals.dart';
 import '../example/main.dart' as invoices;
+import '../example/reductions.dart';
 import '../example/rules.dart';
 import '../example/workflows.dart';
 
@@ -24,7 +25,23 @@ void main() {
       expect(report.issues, isEmpty);
       count += report.clauses;
     }
-    expect(count, 76);
+    expect(count, 86);
+  });
+
+  test('reduce readings and evaluate a key even for a singleton', () {
+    expect(countOverdue([-2, 0, 1, 1]), 2);
+    expect(loggedMinutes([]), 0);
+    expect(loggedMinutes(List.filled(31, 1440)), 44640);
+    expect(peakDemand([-3, -1, -5]), -1);
+    var calls = 0;
+    expect(
+      [42].computeKeys((value) {
+        calls++;
+        return value;
+      }),
+      [42],
+    );
+    expect(calls, 1);
   });
 
   test('page offsets keep repeats and exclude the upper endpoint', () {

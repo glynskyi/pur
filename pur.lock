@@ -54,6 +54,16 @@ example/main.dart :: amountDue @ensures coupon < subtotal || result == 0
 example/main.dart :: amountDue @ensures coupon >= subtotal || result == subtotal - coupon
 example/main.dart :: amountDue @ensures result >= 0 && result <= subtotal
 example/main.dart :: amountDue @requires subtotal >= 0 && coupon >= 0
+example/reductions.dart :: InvoiceKeys.computeKeys @ensures calls(selector) == length
+example/reductions.dart :: SubmitTimesheet.submit @awaits repository.save
+example/reductions.dart :: SubmitTimesheet.submit @ensures calls(analytics.track) <= 1
+example/reductions.dart :: SubmitTimesheet.submit @ensures calls(repository.save) == 1
+example/reductions.dart :: countOverdue @ensures result == days.where((x) => x > 0).length
+example/reductions.dart :: loggedMinutes @ensures result == minutes.sum
+example/reductions.dart :: loggedMinutes @requires minutes.every((m) => 0 <= m && m <= 1440)
+example/reductions.dart :: loggedMinutes @requires minutes.length <= 31
+example/reductions.dart :: peakDemand @ensures result == samples.reduce((a, b) => a > b ? a : b)
+example/reductions.dart :: peakDemand @requires samples.isNotEmpty
 example/rules.dart :: DeliveryEstimate.days @ensures result >= 1 && result <= 7
 example/rules.dart :: DeliveryEstimate.days @ensures this != .express || result == 1
 example/rules.dart :: canInvite @ensures !paid || seats == 0 || result

@@ -32,6 +32,44 @@ for 22 implementations. People wrote the remaining rules and chose the
 invariants and specifications. The solvers check their formulas. A missing premise, an
 incorrect reduction or an incomplete specification can still hide a defect.
 
+## One contract, two implementations
+
+[regression.dart](regression.dart) uses the ordinary Pur CLI independently
+of this study's mathematical models. In temporary copies of the two published
+packages it adds the same comment above `KtxIterableSort.sortedBy`.
+
+```dart
+/// @ensures calls(selector) == length
+```
+
+The public method copies the input to a list. Pur follows the callback
+argument into the imported helper and derives the number of invocations
+from its branches and collection loop. No version, helper name or expected
+implementation is supplied to the checker.
+
+| Input length | 2.2.0 calls | 2.2.1 calls | Contract |
+| --- | --- | --- | --- |
+| 0 | 0 | 0 | 0 |
+| 1 | 0 | 1 | 1 |
+| n ≥ 2 | n | n | n |
+
+The built-in solver, Z3 and cvc5 must agree. The harness requires an
+actual assertion failure on `[42]` in 2.2.0, copies the generated test
+byte for byte and requires it to pass in 2.2.1. This covers the invocation
+count on normal returns. The test for selector exceptions remains separate.
+
+After fetching both packages into your pub cache you can run
+
+```sh
+dart run tool/ktx/regression.dart \
+  ~/.pub-cache/hosted/pub.dev/ktx-2.2.0 \
+  ~/.pub-cache/hosted/pub.dev/ktx-2.2.1
+```
+
+The command works with any two unpacked package directories with those
+declarations. Source directories remain unchanged. Add `--offline` if their
+dev dependencies are already cached.
+
 ## Reproduce the checks
 
 Use Dart 3.14, Z3 and cvc5 on PATH. From a Pur checkout run

@@ -8,6 +8,11 @@ The value checker uses symbolic execution to search for an input that breaks a
 rule. The workflow checks inspect the structure of your code. Both produce
 file and line diagnostics that can fail CI.
 
+Pur can also [turn a counterexample into a test](#save-a-failing-test).
+In KTX 2.2.0 a one-item sort skipped the selector. Pur found the input
+`[42]`, generated a failing Dart test and verified the corrected call count
+in 2.2.1 using the same contract.
+
 The default checker runs entirely in Dart. For calculations such as
 `units * unitPrice`, [choose Z3 or cvc5](#products-and-smt-solvers).
 
@@ -58,6 +63,9 @@ Put one directive per documentation line, above any annotations such as
 | Risk | Contract | What gets checked |
 | --- | --- | --- |
 | A debit spends too much | `@requires amount <= credit` | The assumption at each supported call in another verified function |
+| A loop counts invoices due today as overdue | `@ensures result == days.where((x) => x > 0).length` | Initial count and update for every prefix |
+| A callback skips a singleton | `@ensures calls(selector) == length` | Total invocations for each possible input length |
+| A submit handler saves twice | `@ensures calls(repository.save) == 1` | Direct invocations on normal returns |
 | Stock goes negative | `@ensures result >= 0` | Every reachable return for allowed inputs |
 | An event disappears at midnight | `@ensures result == events.where((e) => start <= e.at && e.at < end)` | Exact membership, including both boundaries |
 | The chart drops empty slots | `@ensures result.length == 8` | Number of output items |
@@ -149,6 +157,56 @@ Constructing the right timeline and returning a different one fails.
 These [structural checks](doc/verification.md#following-a-variant-through-a-list)
 apply at each annotated boundary. Test the complete path with representative
 responses, including required and intentionally filtered events.
+
+### Save a failing test
+
+An invoice due today has zero overdue days. Put this in `lib/invoices.dart`.
+
+```dart
+/// @ensures result == days.where((x) => x > 0).length
+int countOverdue(List<int> days) {
+  var count = 0;
+  for (final day in days) {
+    if (day > 0) count++;
+  }
+  return count;
+}
+```
+
+Pur checks the empty list and the update after any prefix. Try changing
+`day > 0` to `day >= 0`. With `test` in your dev dependencies, run
+
+```sh
+dart run pur --generate-regressions lib/invoices.dart
+dart test test/pur_regressions
+```
+
+The first command exits with status 1 and saves an assertion equivalent to
+`expect(countOverdue([0]), 0)`. The test observes 1. Restore the strict
+comparison and rerun that test. For a Flutter project with `flutter_test`
+use `flutter test test/pur_regressions`.
+
+Pur preserves previous tests. It can replay public integer functions,
+supported reductions and callback counts with concrete inputs. An abstract
+induction state can fail verification without yielding a runnable test.
+See [how induction and replay work](doc/induction.md).
+
+### How often is a callback invoked?
+
+```dart
+extension InvoiceKeys<T> on Iterable<T> {
+  /// @ensures calls(selector) == length
+  List<int> computeKeys(int Function(T) selector) =>
+      [for (final item in this) selector(item)];
+}
+```
+
+Pur follows early returns, copies made with `toList()` and one direct
+top-level helper. This is how the [KTX regression](https://github.com/glynskyi/pur/tree/main/tool/ktx#one-contract-two-implementations)
+checks the public `sortedBy` method. The proof covers the total number of
+calls on normal returns. Check order, arguments and exceptions separately.
+For a [repository write](example/reductions.dart), pair
+`@ensures calls(repository.save) == 1` with `@awaits repository.save`.
 
 ### Would a different loop return the same items?
 
@@ -279,7 +337,9 @@ The scalar checker uses native signed 64-bit integers for Dart operations. It re
 possible intermediate overflow, conflicting preconditions, unsupported
 operations and inconclusive checks as failures. Arithmetic in comments uses
 mathematical integers. The model does not cover JavaScript number rounding,
-floating point, loops, mutable state, recursion or calls across files.
+floating point, general loops, arbitrary mutable state or recursion. The
+separate [reduction and call-count checks](doc/induction.md) support specific
+loop forms and direct callback helpers.
 
 ### Products and SMT solvers
 
@@ -557,7 +617,9 @@ dart test
 
 The CLI defaults to `lib/`. Pass files or directories to change the scope.
 `--require-contracts` fails an empty scan. `--json` emits a single report with
-`files`, `clauses`, `solver`, `queries`, `passed` and `issues`. Exit status 0 means success, 1 means
+`files`, `clauses`, `solver`, `queries`, `passed` and `issues`. Issues can include
+a structured `counterexample`. With `--generate-regressions`, check
+`regressions` and `skippedRegressions` too. Exit status 0 means success, 1 means
 a failed check, 64 means invalid options and 66 means an input error.
 
 To catch a deleted or weakened rule even when the code still passes, review
@@ -580,6 +642,7 @@ Running `flutter build` by itself does not invoke this checker.
 | --- | --- |
 | [Invoice](example/main.dart) | Coupon redemption |
 | [Time windows](example/intervals.dart) | A timestamp filter and two adjacent shifts with no gaps or duplicate scans |
+| [Loops and call counts](example/reductions.dart) | Overdue invoices, bounded timesheets, peak demand and a single save |
 | [Business rules](example/rules.dart) | Stock reservation, page limits, adjacent time windows, team access, retry backoff, delivery estimates |
 | [Composition](example/composition.dart) | Credit checks across calls, alert severity escalation |
 | [Collections](example/collections.dart) | Printed quantities, seat totals, enum labels, sales channels, hourly revenue |
