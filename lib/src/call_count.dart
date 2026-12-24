@@ -86,9 +86,22 @@ extension CallProof on Proof {
       );
     }
     final sizes = <String, Object>{};
+    final replay = ReplayTypes();
+    final knownTypes =
+        (owner is! ExtensionDeclaration || replay.bind(owner.typeParameters)) &&
+        replay.bind(switch (node) {
+          FunctionDeclaration(:final functionExpression) =>
+            functionExpression.typeParameters,
+          MethodDeclaration(:final typeParameters) => typeParameters,
+          _ => null,
+        });
+    final canReplay = <String>{};
     final facts = <Integer>[];
     final flags = <String>[];
-    void addSize(String id) {
+    void addSize(String id, String type) {
+      if (knownTypes && replay.sequence(type)) {
+        canReplay.add(id);
+      }
       final length = Integer.variable('$id.length');
       sizes[id] = length;
       facts.addAll([-length, length - _max]);
@@ -98,7 +111,7 @@ extension CallProof on Proof {
         node is MethodDeclaration &&
         !(node as MethodDeclaration).isStatic &&
         _sequenceType(owner.onClause?.extendedType.toSource())) {
-      addSize('this');
+      addSize('this', owner.onClause!.extendedType.toSource());
     }
     for (final p in inputs) {
       final id = p.name?.lexeme;
@@ -108,7 +121,7 @@ extension CallProof on Proof {
         unsupported(p.offset, 'Use named, unambiguous parameters.');
       }
       if (p.functionTypedSuffix != null) continue;
-      if (_sequenceType(p.type?.toSource())) addSize(id);
+      if (_sequenceType(p.type?.toSource())) addSize(id, p.type!.toSource());
       if (p.type?.toSource() == 'bool') flags.add(id);
     }
     if (flags.length > 8 || sizes.length > 16) {
@@ -161,7 +174,7 @@ extension CallProof on Proof {
             if (value is Integer) {
               final n = value.evaluate(model);
               details.add('$id.length=$n');
-              if (n <= BigInt.from(128)) {
+              if (canReplay.contains(id) && n <= BigInt.from(128)) {
                 args[id] = List<int>.unmodifiable(
                   List<int>.filled(n.toInt(), 42),
                 );

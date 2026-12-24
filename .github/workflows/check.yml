@@ -49,6 +49,9 @@ jobs:
           tar xzf "$RUNNER_TEMP/ktx.tgz" -C "$target"
           (cd "$target" && dart pub get && dart doc --output "$RUNNER_TEMP/ktx-api")
           dart run tool/ktx/verify.dart --root="$target" --dartdoc="$RUNNER_TEMP/ktx-api/index.json" --out="$RUNNER_TEMP/ktx-results"
+          pristine="$RUNNER_TEMP/ktx-before"
+          mkdir "$pristine"
+          cp -R "$target/lib" "$target/pubspec.yaml" "$pristine/"
           git -C "$target" apply --no-index "$PWD/tool/ktx/selector.patch"
           dart run tool/ktx/verify.dart --root="$target" --singleton-fix
           (cd "$target" && dart test test/collections/selector_cardinality_test.dart)
@@ -61,5 +64,6 @@ jobs:
           dart run tool/ktx/verify.dart --root="$fixed" --dartdoc="$RUNNER_TEMP/fixed-api/index.json" --out="$RUNNER_TEMP/fixed-results"
           diff -u tool/ktx/coverage.md "$RUNNER_TEMP/fixed-results/coverage.md"
           (cd "$fixed" && dart test test/collections/selector_cardinality_test.dart)
+          dart run tool/ktx/regression.dart "$pristine" "$fixed" --offline
       - if: matrix.dependencies == 'upgrade'
         run: dart run tool/test_consumer.dart

@@ -6,6 +6,7 @@ import 'decisions.dart';
 import 'imports.dart';
 import 'integer.dart';
 import 'linear.dart';
+import 'replay_types.dart';
 import 'report.dart';
 import 'translation.dart';
 
@@ -376,11 +377,60 @@ final class Proof {
               entry.key.offset,
               'ensures_failed',
               '$name: ${entry.key.text} fails for ${witness.describe(_inputs, result)}.',
+              _scalarExample(witness, result, entry.key, entry.value),
             );
           }
         }
       }
     }
+  }
+
+  // Re-evaluate the independent bound on the same concrete inputs. A bound
+  // depending on the buggy result would produce a misleading regression.
+  Counterexample? _scalarExample(
+    _Path path,
+    Object result,
+    Clause clause,
+    Expression rule,
+  ) {
+    if (node is! FunctionDeclaration ||
+        result is! Integer ||
+        rule is! BinaryExpression ||
+        !_id(rule.leftOperand, 'result') ||
+        RegExp(r'\bresult\b').hasMatch(rule.rightOperand.toSource())) {
+      return null;
+    }
+    final model = path.decisions.decide(path.facts)!;
+    final args = <String, Object>{};
+    final concrete = <String, Object>{};
+    for (final key in _inputs) {
+      final v = path.env[key];
+      if (v is Integer) {
+        final n = v.evaluate(model);
+        args[key] = n.toInt();
+        concrete[key] = Integer.number(n);
+      } else if (v is bool) {
+        args[key] = v;
+        concrete[key] = v;
+      } else {
+        return null;
+      }
+    }
+    final rhs = _eval(
+      rule.rightOperand,
+      _Path(concrete, const [], path.decisions),
+      clause,
+    ).singleOrNull?.$2;
+    if (rhs is! Integer || !rhs.isConstant || !rhs.constant.isValidInt) {
+      return null;
+    }
+    return Counterexample(
+      declaration: name,
+      inputs: args,
+      actual: result.evaluate(model).toInt(),
+      expected: rhs.constant.toInt(),
+      relation: rule.operator.lexeme,
+    );
   }
 
   bool _bool(Object value, int offset) {

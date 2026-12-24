@@ -31,6 +31,7 @@ environment:
 dev_dependencies:
   pur:
     path: ${jsonEncode(Directory.current.path)}
+  test: ^1.29.0
   build_runner: ^2.16.2
   bloc: ^9.2.0
   bloc_concurrency: ^0.3.0
@@ -92,6 +93,38 @@ int floorAtZero(int x) => x < 0 ? 0 : x;
     }
     stdout.writeln('Incremental build passed, failed and recovered.');
 
+    const positive = '''
+/// @ensures result == xs.where((x) => x > 0).length
+int count(List<int> xs) {
+  var n = 0;
+  for (final x in xs) {
+    if (x > 0) n++;
+  }
+  return n;
+}
+''';
+    source.writeAsStringSync(
+      positive.replaceFirst('if (x > 0)', 'if (x >= 0)'),
+    );
+    final generated = await run([
+      ...cli,
+      '--generate-regressions',
+      '--json',
+    ], failure: 'ensures_failed');
+    if (jsonDecode(generated) case {
+      'passed': false,
+      'regressions': [String path],
+      'skippedRegressions': [],
+    }) {
+      final command = ['test', '-r', 'expanded', path];
+      await run(command, failure: 'Actual: <1>');
+      source.writeAsStringSync(positive);
+      await run([...cli, '--generate-regressions']);
+      await run(command);
+      stdout.writeln('Generated a failing test and replayed it after the fix.');
+    } else {
+      throw StateError(generated);
+    }
     const pages = '''
 /// @ensures result == [for (final x in xs) if (0 <= x && x < end) x + 1]
 List<int> pages(List<int> xs, int end) =>
@@ -262,6 +295,31 @@ List<Entry> entries(List<Event> items) => items.map(toEntry).nonNulls.toList();
     stdout.writeln(
       'A mapper-only edit dropped an item and failed both checks.',
     );
+
+    const operation = """import '../models.dart';
+/// @ensures calls(action) == items.length
+void process(List<int> items, void Function(int) action) {
+  applyEach(items,action);
+}
+""";
+    const implementation = '''
+void applyEach(List<int> rows, void Function(int) f) {
+  if (rows.isEmpty) return;
+  for (final row in rows) f(row);
+}
+''';
+    source.writeAsStringSync(operation);
+    modelFile.writeAsStringSync(implementation);
+    await run([...cli, '--write-lock']);
+    await run(build);
+    modelFile.writeAsStringSync(
+      implementation.replaceFirst('rows.isEmpty', 'rows.length < 2'),
+    );
+    await run([...cli, '--check-lock'], failure: 'call_count_failed');
+    await run(build, failure: 'call_count_failed');
+    modelFile.writeAsStringSync(implementation);
+    await run(build);
+    stdout.writeln('Changing only the callback helper invalidated its caller.');
 
     const stamp = 'class Scan(final DateTime at);';
     const interval = """import '../models.dart';

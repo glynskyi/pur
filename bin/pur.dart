@@ -8,6 +8,7 @@ import 'package:pur/pur.dart';
 import 'package:pur/translation.dart';
 import 'package:pur/src/check.dart' show declarationScope;
 import 'package:pur/src/imports.dart';
+import 'package:pur/src/regressions.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
@@ -16,6 +17,7 @@ Usage: dart run pur [options] [files or directories...]
 Scans lib/ by default. Directories are searched recursively.
   --solver=NAME      builtin (default), z3, cvc5 or auto
   --timeout-ms=N     Deadline per external query (default 5000)
+  --generate-regressions  Write replayable tests under test/pur_regressions/
   --json             Print a machine-readable report
   --list             Include the contracts found by the scan
   --write-lock       Save passing contracts to pur.lock
@@ -71,6 +73,7 @@ Future<void> main(List<String> args) async {
     if (const {
       '--json',
       '--require-contracts',
+      '--generate-regressions',
       '--list',
       '--write-lock',
       '--check-lock',
@@ -123,6 +126,10 @@ Future<void> main(List<String> args) async {
       issues.addAll(_lock(contracts, write: write));
     }
     if (empty || issues.isNotEmpty) exitCode = 1;
+    final writer = args.contains('--generate-regressions')
+        ? RegressionWriter(Directory.current)
+        : null;
+    if (writer != null) issues.forEach(writer.add);
     if (args.contains('--json')) {
       stdout.writeln(
         jsonEncode({
@@ -132,6 +139,10 @@ Future<void> main(List<String> args) async {
           'solver': verifier.solver.name,
           'queries': verifier.queries,
           if (args.contains('--list')) 'contracts': contracts,
+          if (writer != null) ...{
+            'regressions': writer.paths.toList(),
+            'skippedRegressions': writer.skipped,
+          },
           'issues': issues,
         }),
       );
@@ -143,6 +154,14 @@ Future<void> main(List<String> args) async {
       }
       if (args.contains('--list')) contracts.forEach(stdout.writeln);
       issues.forEach(stderr.writeln);
+      if (writer != null) {
+        for (final path in writer.paths) {
+          stdout.writeln('Regression test: $path');
+        }
+        for (final why in writer.skipped) {
+          stderr.writeln('Skipped regression: $why');
+        }
+      }
       if (empty) stderr.writeln('No contract clauses found.');
       stdout.writeln(
         '$clauses clauses in ${files.length} Dart files, ${issues.length} issues.',
