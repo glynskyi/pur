@@ -25,6 +25,11 @@ early return in memory while keeping the 2.2.1 contract. Pur finds the
 counterexample `n=1, result=0`. A separate test runs the published code to
 check the call count and exception behavior.
 
+The [total correctness proof of sorting](sort/README.md) connects insertion,
+merge passes, termination, cached keys and the final permutation. It runs
+separately from the inventory below. The checker reads the published Dart
+source and verifies the resulting annotated model with Dafny and Z3.
+
 This study checks **specific mathematical models with an explicit trust
 boundary**. It covers the entire API inventory. It does not certify every
 behavior of the Dart program. A shared AST translator derives equations
@@ -184,7 +189,7 @@ result applies to the listed properties under the assumptions below.
 | [Maps](maps.dart) | Observe an arbitrary key, its membership, value and insertion position. A null accumulator and an absent key are different states. |
 | [Aggregates](aggregate.dart) | Carry the earliest optimal occurrence and its projected key. Require domination of each old occurrence and the candidate. Keep the earlier occurrence on ties. |
 | [Search and windows](bounds.dart) | Maintain excluded regions around a shrinking interval. A miss partitions the range at `-result-1`. Clamp the width to remaining space before adding the start, even at the largest VM integer. |
-| [Stable sorting](sorting.dart) | Give each occurrence its original index. Prove local insertion, merge, tail-copy and run-boundary obligations under lexicographic order by rank and original index. Changing `<=` to `<` loses the left tie and admits a counterexample. |
+| [Stable sorting](sorting.dart) and [composed proof](sort/README.md) | Give each occurrence its original index. Prove local insertion, merge, tail-copy and run-boundary obligations under lexicographic order by rank and original index. Changing `<=` to `<` loses the left tie and admits a counterexample. |
 | [Strings](strings.dart) | Track UTF-16 offsets, delimiter positions, surrogate boundaries, line separators and indentation. The reverse operation uses code points. |
 | [Adapters](adapters.dart) | Check receiver, callee and arguments against the corresponding rule. Preserve the target's preconditions. |
 
@@ -205,7 +210,10 @@ result applies to the listed properties under the assumptions below.
   Represent finite orders by ranks. Integers used as opaque value labels
   carry no ordering assumption.
 * The target is the native Dart VM. Indices and allocation sizes must fit
-  the modeled operations. Sorting assumes at most 2³¹−1 items. Search and
+  the modeled operations. The inventory's local sorting formulas assume
+  at most 2³¹−1 items. The separate [induction proof](sort/README.md)
+  works over all mathematical lengths and checks a sufficient bound on
+  native index arithmetic. Search and
   window arithmetic use bounds through 2⁶². Linear induction over abstract
   prefixes uses mathematical integers. The JavaScript backend has different
   arithmetic and shift semantics.

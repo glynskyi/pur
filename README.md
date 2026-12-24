@@ -11,7 +11,9 @@ file and line diagnostics that can fail CI.
 Pur can also [turn a counterexample into a test](#save-a-failing-test).
 In KTX 2.2.0 a one-item sort skipped the selector. Pur found the input
 `[42]`, generated a failing Dart test and verified the corrected call count
-in 2.2.1 using the same contract.
+in 2.2.1 using the same contract. A separate [Dafny proof of KTX sorting](https://github.com/glynskyi/pur/tree/main/tool/ktx/sort)
+checks termination, preservation of every occurrence, order and stability
+under a consistent comparator. It runs in this repository's CI.
 
 The default checker runs entirely in Dart. For calculations such as
 `units * unitPrice`, [choose Z3 or cvc5](#products-and-smt-solvers).

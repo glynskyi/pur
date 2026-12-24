@@ -1,5 +1,6 @@
 import 'proof.dart';
 import 'sequences.dart';
+import 'sort/schema.dart';
 
 /// Give every input occurrence a ghost stamp equal to its original position.
 /// A sorted run is a permutation of a contiguous input interval ordered by
@@ -13,7 +14,7 @@ void sorting(Book b) {
     '_runLength',
     'A positive, bounded power-of-two insertion run.',
   );
-  final [width] = run.read('const _runLength = «16|0|1» ;');
+  final [width] = run.read(runPattern);
   run.prove('initial width', '$width==16 && $width>0');
   final p = b.rule(
     'stableSort',
@@ -21,40 +22,7 @@ void sorting(Book b) {
     ['_runLength'],
   );
   final [cut, inc, shift, doubleBy, stride, bypass, tie, head, tail, rest] = p
-      .read('''{
-  final length=list.length;if(length<«2|3»)return;var source=list.toList(growable:false);
-  for(var start=0;start<length;start+=_runLength){
-    final end=min(start+_runLength,length);
-    for(var next=start+«1|2»;next<end;next++){
-      final element=source[next];var hole=next;
-      while(hole>start && comparator(source[hole-1],element)«>|>=|<»0){
-        source[hole]=source[hole-1]; hole--;
-      }
-      source[hole]=element;
-    }
-  }
-  if(length>_runLength){
-    var target=source.toList(growable:false);
-    for(var width=_runLength;width<length;width*=«2|1»){
-      for(var start=0;start<length;start+=«2|1»*width){
-        final middle=min(start+width,length);
-        final end=min(middle+width,length);
-        var left=start;var right=middle;var next=start;
-        if(middle<end && comparator(source[middle-1],source[middle])«>|<|>=»0){
-          while(left<middle && right<end){
-            if(comparator(source[left],source[right])«<=|<|>=»0){
-              target[next++]=source[«left|right»++];
-            }else{ target[next++]=source[«right|left»++]; }
-          }
-        }
-        target.setRange(next,next+=middle-«left|right»,source,left);
-        target.setRange(next,end,source,right);
-      }
-      final merged=target;target=source;source=merged;
-    }
-  }
-  list.setAll(0,source);
- }''');
+      .read(sortPattern);
   p.prove(
     'short list has no inversion',
     '!(0<=i && i<j && j<n)',
@@ -250,18 +218,9 @@ void _keySort(Book b) {
     once ? 'Stable ordering by cached keys. Exactly n selector calls.' : 'Stable ordering by cached keys. Selector calls are zero below length two, otherwise n.',
     ['stableSort', 'compareValues', 'itself'],
   );
-  const compare = 'compareValues<Comparable<Object?>>(keys[«a|b»],keys[«a|b»])';
-  // The release chooses the required law. The short branch in the source
-  // independently determines how many calls the implementation makes.
-  const short = '«{if(list.isNotEmpty)selector(list.first);return;}|return;»';
-  final [cut, branch, x, y, u, v, idx] = p.read(
-    '''{if(list.length<«2|1|3»)$short
-  final elements=list.toList(growable:false);final keys=[for(final element in elements)selector(element)];
-  final order=List<int>.generate(elements.length,itself,growable:false);
-  stableSort<int>(order,descending?(a,b)=>$compare:(a,b)=>$compare,);
-  for(var index=0;index<order.length;index++){list[index]=elements[«order[index]|index»];}
- }''',
-  );
+  // The actual short branch determines the count independently of the
+  // release-specific contract used in this historical survey.
+  final [cut, branch, x, y, u, v, idx] = p.read(byPattern);
   final early = branch == 'return;' ? '0' : '(n>0?1:0)';
   p.prove('a short list needs no permutation', 'n<=1', given: '0<=n && n<$cut');
   p.equal(
