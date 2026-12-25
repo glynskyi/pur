@@ -123,3 +123,61 @@ String? checkSame(bool Function(List<int>, List<int>) run) {
   }
   return null;
 }
+
+String? checkPair(
+  void Function(List<int>, int, int) run, {
+  required bool move,
+}) {
+  for (final original in small) {
+    for (var i = 0; i < original.length; i++) {
+      for (var j = 0; j < original.length; j++) {
+        final expected = List.generate(original.length, (k) {
+          if (!move) {
+            if (k == i) return original[j];
+            if (k == j) return original[i];
+            return original[k];
+          }
+          if (k == j) return original[i];
+          if (i <= k && k < j) return original[k + 1];
+          if (j < k && k <= i) return original[k - 1];
+          return original[k];
+        });
+        final copy = [...original];
+        _calls = 0;
+        run(copy, i, j);
+        if ('$copy' != '$expected') {
+          return '$original from $i to $j gave $copy, expected $expected';
+        }
+      }
+    }
+  }
+  return null;
+}
+
+String? checkInPlace(void Function(List<int>) run, {required bool increment}) {
+  for (final xs in small) {
+    final copy = [...xs];
+    final expected = (increment ? xs.map((x) => x + 1) : xs.reversed).toList();
+    _calls = 0;
+    run(copy);
+    if ('$copy' != '$expected') return '$xs gave $copy, expected $expected';
+  }
+  return null;
+}
+
+String? checkPartition(int Function(List<int>, int) run) {
+  for (final original in small) {
+    for (var limit = -1; limit <= 3; limit++) {
+      _calls = 0;
+      final xs = [...original];
+      final cut = run(xs, limit);
+      if (cut != original.where((x) => x < limit).length ||
+          xs.take(cut).any((x) => x >= limit) ||
+          xs.skip(cut).any((x) => x < limit) ||
+          '${[...xs]..sort()}' != '${[...original]..sort()}') {
+        return '$original partitioned at $limit gave $xs and cut $cut';
+      }
+    }
+  }
+  return null;
+}

@@ -40,3 +40,54 @@ bool F(List<int> a, List<int> b) {
     ),
   ];
 }
+
+/// Keep every pre/postcondition fixed, including duplicate-sensitive
+/// permutation and the frame outside an edited interval.
+List<Template> listTemplates() {
+  final programs = File('example/list_state.dart')
+      .readAsStringSync()
+      .trim()
+      .split('\n\n');
+  if (programs.length != 4) {
+    throw StateError('Review the list example boundaries.');
+  }
+  return [
+    Template(
+      'list partition',
+      File('example/partition.dart')
+          .readAsStringSync()
+          .replaceFirst('int partition(', 'int F('),
+      {'left', 'right', 'limit', 'value'},
+      stride: 4,
+      oracle: 'checkPartition((xs, limit) => F(xs,limit))',
+    ),
+    for (final (i, (name, names, stride, oracle)) in [
+      (
+        'swap',
+        {'i', 'j', 'saved'},
+        1,
+        'checkPair((xs,i,j) => F(xs,i,j),move:false)',
+      ),
+      (
+        'reverse',
+        {'lo', 'hi', 'saved'},
+        5,
+        'checkInPlace((xs) => F(xs),increment:false)',
+      ),
+      (
+        'incrementAll',
+        {'i', 'k'},
+        2,
+        'checkInPlace((xs) => F(xs),increment:true)',
+      ),
+      ('move', {'from', 'to'}, 1, 'checkPair((xs,i,j) => F(xs,i,j),move:true)'),
+    ].indexed)
+      Template(
+        'list $name',
+        programs[i].replaceFirst('void $name', 'void F'),
+        names,
+        oracle: oracle,
+        stride: stride,
+      ),
+  ];
+}

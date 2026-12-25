@@ -2,7 +2,8 @@
 
 From the repository root, run `dart run tool/mutations/run.dart loop`.
 Use `loop firstAbove` as a quoted argument to isolate the search example.
-Omit the prefix to include the sorting algorithms.
+Use `dart run tool/mutations/run.dart list` for swaps, reversal, increment,
+moves and two-pointer partition. Omit the prefix to include the sorting algorithms.
 
 The loop suite keeps the preconditions and postconditions fixed. It edits
 the body and user invariants, once and in independent pairs. For each

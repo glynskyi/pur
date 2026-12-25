@@ -222,6 +222,39 @@ List<int> pages(List<int> xs, int end) =>
       'The CLI and builder rejected three broken loops and recovered.',
     );
 
+    final lists = File('example/list_state.dart').readAsStringSync();
+    source.writeAsStringSync(lists);
+    final state = await run([...cli, '--write-lock', '--json']);
+    if (jsonDecode(state) case {
+      'passed': true,
+      'listProofs': [
+        {'declaration': 'swap', 'permutation': true, 'requiresGrowable': false},
+        {'declaration': 'reverse', 'permutation': true},
+        {'declaration': 'incrementAll', 'permutation': false},
+        {'declaration': 'move', 'permutation': true, 'requiresGrowable': true},
+      ],
+    }) {
+      stdout.writeln('The CLI reported snapshot and permutation proofs.');
+    } else {
+      throw StateError(state);
+    }
+    await run(build);
+    for (final (before, after, code) in [
+      ('xs[hi] = saved;', 'xs[hi] = xs[lo];', 'list_permutation'),
+      ('xs.insert(to,', 'xs.insert(xs.length,', 'index_out_of_bounds'),
+      ('xs.removeAt(from)', 'xs.removeAt(to)', 'unproved_exit'),
+    ]) {
+      source.writeAsStringSync(lists.replaceFirst(before, after));
+      await run([...cli, '--check-lock'], failure: code);
+      await run(build, failure: code);
+    }
+    source.writeAsStringSync(lists);
+    await run([...cli, '--check-lock']);
+    await run(build);
+    stdout.writeln(
+      'Three list edits failed the CLI and builder, then recovered.',
+    );
+
     final tracking = File('example/events.dart').readAsStringSync();
     source.writeAsStringSync(tracking);
     await run([...cli, '--write-lock']);

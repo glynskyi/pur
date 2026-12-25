@@ -145,7 +145,7 @@ Future<List<(int, String?)>> execute(
 Future<void> main(List<String> args) async {
   final clock = Stopwatch()..start();
   final templates = [
-    for (final t in [...sorts, ...loopTemplates()])
+    for (final t in [...sorts, ...loopTemplates(), ...listTemplates()])
       if (args.isEmpty || args.any(t.name.startsWith)) t,
   ];
   final verdicts = await _pool(templates, judge);
