@@ -255,6 +255,51 @@ List<int> pages(List<int> xs, int end) =>
       'Three list edits failed the CLI and builder, then recovered.',
     );
 
+    final helpers = File('example/checked_calls.dart').readAsStringSync();
+    source.writeAsStringSync(helpers);
+    final calls = await run([...cli, '--modular', '--write-lock', '--json']);
+    if (jsonDecode(calls) case {
+      'passed': true,
+      'callProofs': [
+        {'caller': 'prioritizeLate', 'callee': 'firstLate', 'ensures': 3},
+        {'caller': 'prioritizeLate', 'callee': 'promote', 'requires': 1},
+      ],
+    }) {
+      stdout.writeln('The CLI reported both verified calls.');
+    } else {
+      throw StateError(calls);
+    }
+    await run(build);
+    final report = File(
+      '${root.path}/.dart_tool/build/generated/contracts_consumer/lib/src/policy.pur.json',
+    );
+    if (jsonDecode(report.readAsStringSync()) case {
+      'callProofs': [{'callee': 'firstLate'}, {'callee': 'promote'}],
+    }) {
+      stdout.writeln('The builder reported the same calls.');
+    } else {
+      throw StateError('Expected call evidence in ${report.path}.');
+    }
+    for (final (before, after, code) in [
+      ('if (index == -1) return false;', '', 'requires_failed'),
+      ('/// @ensures originalIndex(items[0]) == from', '', 'unproved_exit'),
+      (
+        'items.insert(0, items.removeAt(from));',
+        'items.removeAt(from);',
+        'unproved_callee',
+      ),
+    ]) {
+      source.writeAsStringSync(helpers.replaceFirst(before, after));
+      await run([...cli, '--check-lock'], failure: code);
+      await run(build, failure: code);
+    }
+    source.writeAsStringSync(helpers);
+    await run([...cli, '--check-lock']);
+    await run(build);
+    stdout.writeln(
+      'The CLI and builder rejected three broken call chains and recovered.',
+    );
+
     final tracking = File('example/events.dart').readAsStringSync();
     source.writeAsStringSync(tracking);
     await run([...cli, '--write-lock']);

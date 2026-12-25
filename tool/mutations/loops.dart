@@ -44,6 +44,12 @@ bool F(List<int> a, List<int> b) {
 /// Keep every pre/postcondition fixed, including duplicate-sensitive
 /// permutation and the frame outside an edited interval.
 List<Template> listTemplates() {
+  final composed = File('example/checked_calls.dart')
+      .readAsStringSync()
+      .replaceAll('prioritizeLate(', 'F(')
+      .replaceAll('firstLate(', 'G(')
+      .replaceAll('promote(', 'H(')
+      .replaceAll('promote<T>', 'H<T>');
   final programs = File('example/list_state.dart')
       .readAsStringSync()
       .trim()
@@ -60,6 +66,13 @@ List<Template> listTemplates() {
       {'left', 'right', 'limit', 'value'},
       stride: 4,
       oracle: 'checkPartition((xs, limit) => F(xs,limit))',
+    ),
+    Template(
+      'calls prioritizeLate',
+      composed,
+      {'now', 'index', 'i', 'cutoff', 'from'},
+      oracle: 'checkLate((xs, now) => F(xs, now))',
+      stride: 2,
     ),
     for (final (i, (name, names, stride, oracle)) in [
       (

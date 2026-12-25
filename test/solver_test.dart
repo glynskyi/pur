@@ -31,12 +31,15 @@ void main() {
   test('builder accepts only known backends and bounded deadlines', () {
     for (final solver in PurSolver.values) {
       expect(
-        contractBuilder(BuilderOptions({'solver': solver.name})),
+        contractBuilder(
+          BuilderOptions({'solver': solver.name, 'modular': true}),
+        ),
         isA<Builder>(),
       );
     }
     for (final options in [
       {'solver': 'bad'},
+      {'modular': 'false'},
       {'timeout_ms': 0},
       {'timeout_ms': 'foo'},
     ]) {

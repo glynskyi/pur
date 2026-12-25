@@ -2,6 +2,18 @@
 example/cache.dart :: Library @ensures sameKey(saved, replace)
 example/cache.dart :: Library.pin @sequence fresh = await download(id) -> await replace(account, (rows) => rows.contains(fresh)) -> return fresh
 example/cache.dart :: Library.replace @awaits store.synchronized -> store.put
+example/checked_calls.dart :: firstLate @ensures forall(0, result, (k) => xs[k] >= cutoff)
+example/checked_calls.dart :: firstLate @ensures result != -1 || forall(0, xs.length, (k) => xs[k] >= cutoff)
+example/checked_calls.dart :: firstLate @ensures result == -1 || (0 <= result && result < xs.length && xs[result] < cutoff)
+example/checked_calls.dart :: firstLate loop[1] @invariant 0 <= i && i <= xs.length
+example/checked_calls.dart :: firstLate loop[1] @invariant forall(0, i, (k) => xs[k] >= cutoff)
+example/checked_calls.dart :: prioritizeLate @ensures !result || deadlines[0] < now
+example/checked_calls.dart :: prioritizeLate @ensures !result || forall(0, originalIndex(deadlines[0]), (k) => old(deadlines)[k] >= now)
+example/checked_calls.dart :: prioritizeLate @ensures permutation(deadlines)
+example/checked_calls.dart :: prioritizeLate @ensures result || forall(0, deadlines.length, (k) => originalIndex(deadlines[k]) == k && deadlines[k] >= now)
+example/checked_calls.dart :: promote @ensures originalIndex(items[0]) == from
+example/checked_calls.dart :: promote @ensures permutation(items)
+example/checked_calls.dart :: promote @requires 0 <= from && from < items.length
 example/collections.dart :: byChannel @ensures case InStore() => Revenue(channel: .shop)
 example/collections.dart :: byChannel @ensures case Online() => Revenue(channel: .web)
 example/collections.dart :: byChannel @ensures result.sum(amount) == sales.sum(cents)

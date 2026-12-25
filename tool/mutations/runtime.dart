@@ -181,3 +181,20 @@ String? checkPartition(int Function(List<int>, int) run) {
   }
   return null;
 }
+
+String? checkLate(bool Function(List<int>, int) run) {
+  for (final original in small) {
+    for (var now = -1; now <= 3; now++) {
+      _calls = 0;
+      final xs = [...original];
+      final i = original.indexWhere((d) => d < now);
+      final result = run(xs, now);
+      if (result != (i >= 0) ||
+          (i == -1 ? '$xs' != '$original' : xs.first != original[i]) ||
+          '${[...xs]..sort()}' != '${[...original]..sort()}') {
+        return '$original before $now produced $xs with result $result';
+      }
+    }
+  }
+  return null;
+}
