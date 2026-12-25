@@ -12,6 +12,7 @@ import 'dart:math';
 import 'package:path/path.dart' as p;
 import 'package:pur/pur.dart';
 
+import 'loops.dart';
 import 'mutate.dart';
 import 'sorts.dart';
 
@@ -144,7 +145,7 @@ Future<List<(int, String?)>> execute(
 Future<void> main(List<String> args) async {
   final clock = Stopwatch()..start();
   final templates = [
-    for (final t in sorts)
+    for (final t in [...sorts, ...loopTemplates()])
       if (args.isEmpty || args.any(t.name.startsWith)) t,
   ];
   final verdicts = await _pool(templates, judge);

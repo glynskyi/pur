@@ -84,3 +84,42 @@ bool _same(List<Item> a, List<Item> b) {
   }
   return true;
 }
+
+String? checkTransfer(int Function(int) run) {
+  for (var n = 0; n <= 50; n++) {
+    _calls = 0;
+    final moved = run(n);
+    if (moved != n) return 'moved $moved for $n';
+  }
+  return null;
+}
+
+String? checkFirst(int Function(List<int>, int) run) {
+  for (final xs in small) {
+    for (var limit = -1; limit <= 3; limit++) {
+      _calls = 0;
+      final expected = xs.indexWhere((x) => x > limit);
+      final result = run([...xs], limit);
+      if (result != expected) {
+        return '$xs above $limit gave $result, expected $expected';
+      }
+    }
+  }
+  return null;
+}
+
+String? checkSame(bool Function(List<int>, List<int>) run) {
+  final inputs = small.where((xs) => xs.length <= 4);
+  for (final a in inputs) {
+    for (final b in inputs) {
+      _calls = 0;
+      final expected =
+          a.length == b.length &&
+          a.indexed.every((entry) => entry.$2 == b[entry.$1]);
+      if (run([...a], [...b]) != expected) {
+        return 'wrong comparison of $a and $b';
+      }
+    }
+  }
+  return null;
+}
