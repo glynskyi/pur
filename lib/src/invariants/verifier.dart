@@ -1,11 +1,11 @@
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/token.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
-import 'package:analyzer/source/line_info.dart';
 
 import '../clause.dart';
 import '../collections.dart' show loopElementType, loopFields;
 import '../decisions.dart';
+import '../imports.dart';
 import '../linear.dart';
 import '../report.dart';
 import 'logic.dart';

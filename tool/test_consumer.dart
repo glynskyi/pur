@@ -536,6 +536,48 @@ int total(int a,int b)=>a*b;
         'SMT checks passed, failed and recovered in the consumer.',
       );
     }
+
+    // Editing a grandchild should invalidate the entry point even when
+    // the grandchild's new implementation satisfies its own new contract.
+    final chain = Directory('${root.path}/lib/chain');
+    for (final name in [
+      'order_bloc.dart',
+      'submit_order.dart',
+      'order_repo.dart',
+      'data/cached_orders.dart',
+    ]) {
+      final target = File('${chain.path}/$name')..createSync(recursive: true);
+      File('example/order_flow/lib/$name').copySync(target.path);
+    }
+    void requireChain(String json) {
+      if (jsonDecode(json) case {
+        'sequenceProofs': [{'calls': [_, {'via': 'OrderRepo.save'}]}],
+      }) {
+        return;
+      }
+      throw StateError('Missing checked interface call in $json');
+    }
+
+    const entry = 'lib/chain/order_bloc.dart';
+    const impl = 'lib/chain/data/cached_orders.dart';
+    final evidence = File(
+      '${root.path}/.dart_tool/build/generated/contracts_consumer/lib/chain/order_bloc.pur.json',
+    );
+    requireChain(await run([...cli, '--json', entry]));
+    await run(build);
+    requireChain(evidence.readAsStringSync());
+    final repository = File('${root.path}/$impl');
+    final original = repository.readAsStringSync();
+    repository.writeAsStringSync(
+      original.replaceAll('_api.send(user, id)', '_api.send(id, user)'),
+    );
+    await run([...cli, impl]);
+    await run([...cli, entry], failure: 'sequence_mismatch');
+    await run(build, failure: 'sequence_mismatch');
+    repository.writeAsStringSync(original);
+    await run(build);
+    requireChain(evidence.readAsStringSync());
+    stdout.writeln('Transitive edits invalidated the CLI and the build.');
   } finally {
     root.deleteSync(recursive: true);
   }

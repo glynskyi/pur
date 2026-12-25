@@ -1,6 +1,5 @@
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
-import 'package:analyzer/dart/ast/token.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 
 import 'clause.dart';
@@ -8,6 +7,7 @@ import 'collections.dart';
 import 'decisions.dart';
 import 'emissions.dart';
 import 'errors.dart';
+import 'imports.dart';
 import 'invariants/verifier.dart';
 import 'linear.dart';
 import 'proof.dart';
@@ -16,14 +16,16 @@ import 'sequence.dart';
 import 'sort.dart';
 import 'transformer.dart';
 
+export 'clause.dart' show declarationScope;
+
 /// Checks Pur directives such as `/// @ensures` without executing [source].
 ///
-/// The analyzer parses a single file. Run `dart analyze` separately for type
-/// checking. [path] is used for diagnostics and need not exist on disk.
-/// For collection and mapper rules, [imports] maps direct import URIs to
-/// source text. No files are read by this API.
-/// Use [modular] to check direct scalar calls using only the verified
-/// postconditions. Loop and list state proofs always use this rule.
+/// The analyzer parses source text only. Run `dart analyze` for type checking.
+/// Supply [path] and the sources of reachable libraries in [imports], using
+/// entry-relative keys or canonical `package:` URIs. Use direct import spellings
+/// for model rules. No files are read by this API.
+/// Use [modular] to require verified summaries for same-file scalar calls.
+/// Imported calls and loop and list state proofs already use this rule.
 ContractReport checkContracts(
   String source, {
   String path = 'input.dart',
@@ -73,26 +75,14 @@ PreparedChecks prepareChecks(
     );
   }
 
-  final clauses = <int, Clause>{};
-  // Use scanner tokens, never a source regex. Strings that quote a contract
-  // (including test fixtures) are not contracts. Also find orphan comments.
-  for (
-    Token? token = parsed.unit.beginToken;
-    token != null;
-    token = token.next
-  ) {
-    for (Token? c = token.precedingComments; c != null; c = c.next) {
-      final clause = readClause(c);
-      if (clause != null) clauses[c.offset] = clause;
-    }
-    if (token.isEof) break;
-  }
+  final clauses = scanClauses(parsed.unit);
   final count = clauses.length;
   final contracts = <String>[];
   final sorts = <SortProof>[];
   final loops = <LoopProof>[];
   final lists = <ListStateProof>[];
   final calls = <CallProof>[];
+  final sequences = <SequenceProof>[];
   if (count == 0) return empty();
   if (parsed.errors.isNotEmpty) {
     for (final error in parsed.errors) {
@@ -110,7 +100,8 @@ PreparedChecks prepareChecks(
         loops,
         lists,
         calls,
-        LoopProgram(imports, parsed.lineInfo, modular),
+        sequences,
+        LoopProgram(ProofSources(parsed, path, source, imports), modular),
       ),
     );
     for (final clause in clauses.values) {
@@ -140,23 +131,9 @@ PreparedChecks prepareChecks(
       loopProofs: loops,
       listProofs: lists,
       callProofs: calls,
+      sequenceProofs: sequences,
     );
   });
-}
-
-String declarationScope(AnnotatedNode node) {
-  final owner = node.parent?.parent;
-  final name = switch (owner) {
-    ClassDeclaration() => owner.namePart.typeName.lexeme,
-    EnumDeclaration() => owner.namePart.typeName.lexeme,
-    ExtensionDeclaration() =>
-      owner.name?.lexeme ??
-          'extension on ${owner.onClause?.extendedType.toSource()}',
-    MixinDeclaration() => owner.name.lexeme,
-    ExtensionTypeDeclaration() => owner.namePart.typeName.lexeme,
-    _ => null,
-  };
-  return name == null ? '' : '$name.';
 }
 
 final class _Checker(
@@ -169,40 +146,11 @@ final class _Checker(
   final List<LoopProof> loops,
   final List<ListStateProof> lists,
   final List<CallProof> calls,
+  final List<SequenceProof> sequences,
   final LoopProgram program,
 ) extends RecursiveAstVisitor<void> {
   Iterable<Clause> _rules(AnnotatedNode node, String name) sync* {
-    final tokens = node.documentationComment?.tokens ?? <Token>[];
-    for (var i = 0; i < tokens.length; i++) {
-      final current = pending.remove(tokens[i].offset);
-      if (current == null) continue;
-      var clause = current;
-      if (clause.kind == 'sequence' ||
-          (clause.kind == 'ensures' &&
-              (clause.text.contains('.where(') ||
-                  clause.text.contains('[') ||
-                  clause.text.contains('forall(') ||
-                  clause.text.endsWith('&&')))) {
-        while (i + 1 < tokens.length) {
-          final next = tokens[i + 1].lexeme;
-          if (!next.startsWith('///')) break;
-          final line = next.substring(3).trim();
-          // A call or spread list can be wrapped at a delimiter. A
-          // complete step only continues at the next arrow.
-          if (line.isEmpty ||
-              line.startsWith('@') ||
-              (!(clause.kind == 'sequence' && line.startsWith('->')) &&
-                  !clause.text.endsWith('&&') &&
-                  !clause.text.endsWith('=>') &&
-                  !clause.text.endsWith('(') &&
-                  !clause.text.endsWith('[') &&
-                  !clause.text.endsWith(','))) {
-            break;
-          }
-          clause = Clause(clause.offset, clause.kind, '${clause.text} $line');
-          i++;
-        }
-      }
+    for (final clause in headerClauses(node, pending)) {
       contracts.add(
         '${declarationScope(node)}$name @${clause.kind} ${clause.text}'
             .trimRight(),
@@ -265,7 +213,6 @@ final class _Checker(
     final qualified = '${declarationScope(node)}$name';
     final routine = program.register(
       node,
-      name,
       qualified,
       parameters,
       body,
@@ -354,6 +301,10 @@ final class _Checker(
             switch (clause.kind) {
               case 'awaits':
                 checkAwaits(name, clause, body);
+              case 'sequence' when clause.text.startsWith('from '):
+                checkBinding(node, clause, program.sources);
+              case 'sequence' when clause.text.startsWith('expanded '):
+                sequences.add(checkExpanded(node, clause, program.sources));
               case 'sequence':
                 Sequence(name, clause).check(body);
               case 'on':

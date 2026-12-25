@@ -82,6 +82,8 @@ final class _ContractBuilder(
           'queries': session.queries,
           if (report.sortProofs.isNotEmpty) 'sortProofs': report.sortProofs,
           if (report.loopProofs.isNotEmpty) 'loopProofs': report.loopProofs,
+          if (report.sequenceProofs.isNotEmpty)
+            'sequenceProofs': report.sequenceProofs,
           if (report.callProofs.isNotEmpty) 'callProofs': report.callProofs,
           if (report.listProofs.isNotEmpty) 'listProofs': report.listProofs,
         }),

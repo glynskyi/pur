@@ -44,7 +44,7 @@ final class LoopRoutine(
     name,
     result,
     rules,
-    program.imports,
+    program.sources.models(node),
     decisions,
     listState,
     program,
@@ -52,21 +52,15 @@ final class LoopRoutine(
   );
 }
 
-/// One source unit and one solver session. Registration finishes before the
-/// first proof runs, so a helper can be declared after its clients. Only
-/// completed independent proofs enter the cache, never assumed contracts.
-final class LoopProgram(
-  final Map<String, String> imports,
-  final LineInfo lines,
-  final bool modular,
-) {
-  final _members = <(AstNode?, String), List<LoopRoutine>>{};
+/// A graph local to one entry point and one solver session. Only completed
+/// independent proofs enter the cache. Imported declarations are read lazily.
+final class LoopProgram(final ProofSources sources, final bool modular) {
+  final _members = <AnnotatedNode, LoopRoutine>{};
   final _active = <LoopRoutine>{};
   final _proved = <LoopRoutine, LoopEvidence>{};
 
   LoopRoutine register(
     AnnotatedNode node,
-    String shortName,
     String name,
     FormalParameterList? parameters,
     FunctionBody body,
@@ -74,27 +68,44 @@ final class LoopProgram(
     LoopRules rules,
   ) {
     final routine = LoopRoutine(node, name, parameters, body, header, rules);
-    (_members[(node.parent, shortName)] ??= []).add(routine);
+    _members[node] = routine;
     return routine;
   }
 
   LoopRoutine? _target(AnnotatedNode from, MethodInvocation call) {
-    if (call.realTarget != null ||
-        call.isCascaded ||
-        call.typeArguments != null) {
+    final node = sources.callable(from, call);
+    if (node == null) return null;
+    if (_members[node] case final known?) return known;
+    if (node.root == sources.entry) return null;
+    final (id, params, body) = switch (node) {
+      FunctionDeclaration(:final name, :final functionExpression) => (
+        name.lexeme,
+        functionExpression.parameters,
+        functionExpression.body,
+      ),
+      MethodDeclaration(:final name, :final parameters, :final body) => (
+        name.lexeme,
+        parameters,
+        body,
+      ),
+      _ => throw StateError('Expected a callable declaration.'),
+    };
+    if (params == null) return null;
+    final header = headerClauses(node).toList();
+    if (!header.any((c) => c.kind == 'ensures')) return null;
+    final pending = scanClauses(node.root as CompilationUnit);
+    final rules = readLoopRules(body, pending);
+    if (pending.keys.any((at) => at > body.offset && at < body.end)) {
       return null;
     }
-    final matches = _members[(from.parent, call.methodName.name)];
-    if (matches == null || matches.length != 1) return null;
-    final target = matches.single;
-    final direct = switch ((from, target.node)) {
-      (FunctionDeclaration(), FunctionDeclaration()) => true,
-      (MethodDeclaration(isStatic: true), MethodDeclaration(isStatic: true))
-          when from.parent?.parent is ClassDeclaration =>
-        true,
-      _ => false,
-    };
-    return direct && target.signature != null ? target : null;
+    return register(
+      node,
+      '${declarationScope(node)}$id',
+      params,
+      body,
+      header,
+      rules,
+    );
   }
 
   // Route ordinary client contracts (including forwarding wrappers) to
@@ -104,12 +115,13 @@ final class LoopProgram(
   bool usesSummaries(LoopRoutine r) => _clients.contains(r);
 
   Set<LoopRoutine> _findClients() {
-    final all = _members.values.expand((rs) => rs);
+    final all = _members.values
+        .where((r) => r.node.root == sources.entry)
+        .toList();
     final queue = all
         .where((r) => r.stateProof || modular && r.post.isNotEmpty)
         .toList();
     final clients = <LoopRoutine>{};
-    if (queue.isEmpty) return clients;
     final parents = <LoopRoutine, Set<LoopRoutine>>{};
     for (final r in all) {
       if (r.stateProof ||
@@ -121,7 +133,9 @@ final class LoopProgram(
       r.body.accept(
         _Dependencies((call) {
           final target = _target(r.node, call);
-          if (target != null) (parents[target] ??= {}).add(r);
+          if (target == null) return;
+          if (target.node.root != sources.entry) queue.add(target);
+          (parents[target] ??= {}).add(r);
         }),
       );
     }
@@ -187,7 +201,7 @@ extension _Calls on _Verifier {
   // specification never reach this entry point.
   (_State, Object?) evaluate(Expression e, _State s) {
     if (e is ParenthesizedExpression) return evaluate(e.expression, s);
-    if (e is MethodInvocation && e.realTarget == null) return invoke(e, s);
+    if (e is MethodInvocation) return invoke(e, s);
     if (e is PrefixExpression && e.operator.lexeme == '!') {
       final (next, value) = evaluate(e.operand, s);
       return (
@@ -266,10 +280,12 @@ extension _Calls on _Verifier {
     final target = program._target(node, call);
     if (target == null ||
         target.post.isEmpty ||
-        s.env.containsKey(call.methodName.name)) {
+        s.env.containsKey(
+          call.realTarget?.toSource().split('.').first ?? call.methodName.name,
+        )) {
       reject(
         call,
-        'Use a direct call to a same-file top-level function or static sibling with @ensures.',
+        'Use a direct call to a visible top-level function or static method with @ensures.',
       );
     }
     if (program._active.contains(target)) {
@@ -283,11 +299,11 @@ extension _Calls on _Verifier {
     try {
       evidence = program.verify(target, backend);
     } on Problem catch (error) {
-      if (error.code == 'recursive_call') rethrow;
+      final location = program.sources.location(target.node, error.offset);
       fail(
         call.offset,
-        'unproved_callee',
-        'Cannot use ${target.name} until its contract is proved (${error.code}).',
+        error.code == 'recursive_call' ? error.code : 'unproved_callee',
+        'Cannot prove ${target.name} at $location [${error.code}] ${error.message}',
       );
     }
     final args = _bind(call, target, s);
@@ -342,10 +358,16 @@ extension _Calls on _Verifier {
         state = state.assume(frame.condition(c, state));
       }
     }
-    final location = program.lines.getLocation(call.offset);
+    final location = program.sources
+        .file(node)
+        .lineInfo
+        .getLocation(call.offset);
     calls[call.offset] = CallProof(
       caller: name,
       callee: target.name,
+      calleeUri: target.node.root == node.root
+          ? null
+          : program.sources.uri(target.node),
       line: location.lineNumber,
       column: location.columnNumber,
       requires: target.pre.length,

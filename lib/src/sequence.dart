@@ -3,7 +3,11 @@ import 'package:analyzer/dart/ast/visitor.dart';
 
 import 'case_rule.dart';
 import 'clause.dart';
+import 'imports.dart';
 import 'invocations.dart';
+import 'report.dart';
+
+part 'expanded.dart';
 
 part 'flow.dart';
 part 'membership.dart';

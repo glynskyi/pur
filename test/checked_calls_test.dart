@@ -213,7 +213,13 @@ void front({required List<int> xs, required int at}) => xs.insert(0, xs.removeAt
     final issue = fails(bad, 'requires_failed').issues.single;
     expect(issue.message, contains('Board.move'));
     expect(issue.line, r.callProofs.single.line);
-    fails(scope(guard) + move, 'unsupported');
+    // A class may use an unqualified top-level function. A local member
+    // of the same name must prevent that fallback.
+    expect(ok(scope(guard) + move).callProofs.single.callee, 'move');
+    fails(
+      scope('${guard}static void move(List<int> a, int i, int j) {}') + move,
+      'unsupported',
+    );
     fails(scope(guard + move).replaceAll('static ', ''), 'unsupported');
     fails(
       scope(

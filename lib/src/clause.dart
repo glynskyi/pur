@@ -57,3 +57,73 @@ Expression? parseContractExpression(String source) {
   }
   return null;
 }
+
+String declarationScope(AnnotatedNode node) {
+  final owner = node.parent?.parent;
+  final name = switch (owner) {
+    ClassDeclaration() => owner.namePart.typeName.lexeme,
+    EnumDeclaration() => owner.namePart.typeName.lexeme,
+    ExtensionDeclaration() =>
+      owner.name?.lexeme ??
+          'extension on ${owner.onClause?.extendedType.toSource()}',
+    MixinDeclaration() => owner.name.lexeme,
+    ExtensionTypeDeclaration() => owner.namePart.typeName.lexeme,
+    _ => null,
+  };
+  return name == null ? '' : '$name.';
+}
+
+Map<int, Clause> scanClauses(CompilationUnit unit) {
+  final clauses = <int, Clause>{};
+  // Use scanner tokens, never a source regex. Strings that quote a contract
+  // (including test fixtures) are not contracts. Also find orphan comments.
+  for (Token? token = unit.beginToken; token != null; token = token.next) {
+    for (Token? c = token.precedingComments; c != null; c = c.next) {
+      final clause = readClause(c);
+      if (clause != null) clauses[c.offset] = clause;
+    }
+    if (token.isEof) break;
+  }
+  return clauses;
+}
+
+Iterable<Clause> headerClauses(
+  AnnotatedNode node, [
+  Map<int, Clause>? pending,
+]) sync* {
+  final tokens = node.documentationComment?.tokens ?? <Token>[];
+  for (var i = 0; i < tokens.length; i++) {
+    final current = pending == null
+        ? readClause(tokens[i])
+        : pending.remove(tokens[i].offset);
+    if (current == null) continue;
+    var clause = current;
+    if (clause.kind == 'sequence' ||
+        (clause.kind == 'ensures' &&
+            (clause.text.contains('.where(') ||
+                clause.text.contains('[') ||
+                clause.text.contains('forall(') ||
+                clause.text.endsWith('&&')))) {
+      while (i + 1 < tokens.length) {
+        final next = tokens[i + 1].lexeme;
+        if (!next.startsWith('///')) break;
+        final line = next.substring(3).trim();
+        // A call or spread list can be wrapped at a delimiter. A
+        // complete step only continues at the next arrow.
+        if (line.isEmpty ||
+            line.startsWith('@') ||
+            (!(clause.kind == 'sequence' && line.startsWith('->')) &&
+                !clause.text.endsWith('&&') &&
+                !clause.text.endsWith('=>') &&
+                !clause.text.endsWith('(') &&
+                !clause.text.endsWith('[') &&
+                !clause.text.endsWith(','))) {
+          break;
+        }
+        clause = Clause(clause.offset, clause.kind, '${clause.text} $line');
+        i++;
+      }
+    }
+    yield clause;
+  }
+}

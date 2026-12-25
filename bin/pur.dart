@@ -106,6 +106,7 @@ Future<void> main(List<String> args) async {
     final contracts = <String>[];
     final sorts = <Map<String, Object>>[];
     final loops = <Map<String, Object>>[];
+    final sequences = <Map<String, Object>>[];
     final calls = <Map<String, Object>>[];
     final lists = <Map<String, Object>>[];
     verifier = await PurVerifier.start(
@@ -124,6 +125,9 @@ Future<void> main(List<String> args) async {
       final file = p.relative(path).split(p.separator).join('/');
       contracts.addAll(report.contracts.map((c) => '$file :: $c'));
       issues.addAll(report.issues);
+      sequences.addAll(
+        report.sequenceProofs.map((s) => {'path': file, ...s.toJson()}),
+      );
       calls.addAll(report.callProofs.map((s) => {'path': file, ...s.toJson()}));
       lists.addAll(report.listProofs.map((s) => {'path': file, ...s.toJson()}));
       loops.addAll(report.loopProofs.map((s) => {'path': file, ...s.toJson()}));
@@ -152,6 +156,7 @@ Future<void> main(List<String> args) async {
           if (args.contains('--list')) 'contracts': contracts,
           if (sorts.isNotEmpty) 'sortProofs': sorts,
           if (loops.isNotEmpty) 'loopProofs': loops,
+          if (sequences.isNotEmpty) 'sequenceProofs': sequences,
           if (calls.isNotEmpty) 'callProofs': calls,
           if (lists.isNotEmpty) 'listProofs': lists,
           if (writer != null) ...{

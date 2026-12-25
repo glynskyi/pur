@@ -71,8 +71,8 @@ final class PurVerifier {
 
   /// Checks one file with this session. Throws [SmtException] if an
   /// external solver fails. An unknown decision yields an inconclusive issue.
-  /// Supply directly imported model sources by import URI in [imports].
-  /// Enable [modular] to require contract summaries for scalar calls too.
+  /// Pass reachable sources in [imports] as described by [checkContracts].
+  /// Enable [modular] to require contract summaries for same-file scalar calls.
   Future<ContractReport> check(
     String source, {
     String path = 'input.dart',

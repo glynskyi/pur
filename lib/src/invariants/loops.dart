@@ -10,13 +10,11 @@ final class _Writes(final String? subject) extends RecursiveAstVisitor<void> {
   void visitMethodInvocation(MethodInvocation node) {
     // A helper given the list can change both cells and length. Our call
     // rule only accepts an unaliased parameter as a list argument.
-    final receivesList =
-        node.realTarget == null &&
-        node.argumentList.arguments.any(
-          (a) =>
-              a.argumentExpression is SimpleIdentifier &&
-              a.argumentExpression.toSource() == subject,
-        );
+    final receivesList = node.argumentList.arguments.any(
+      (a) =>
+          a.argumentExpression is SimpleIdentifier &&
+          a.argumentExpression.toSource() == subject,
+    );
     if (receivesList ||
         const {'insert', 'removeAt'}.contains(node.methodName.name)) {
       resizes = true;
@@ -159,13 +157,11 @@ extension _Loops on _Verifier {
   }
 
   _State _update(Expression expr, _State s) {
-    if (expr is MethodInvocation && expr.realTarget == null) {
-      return invoke(expr, s).$1;
-    }
     if (listState && expr is MethodInvocation) {
       if (isCall(expr, 'insert')) return insert(expr, s);
       if (isCall(expr, 'removeAt')) return remove(expr, s).$1;
     }
+    if (expr is MethodInvocation) return invoke(expr, s).$1;
     if (listState &&
         expr is AssignmentExpression &&
         expr.leftHandSide is IndexExpression) {

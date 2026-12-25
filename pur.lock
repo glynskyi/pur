@@ -103,6 +103,11 @@ example/main.dart :: amountDue @ensures coupon < subtotal || result == 0
 example/main.dart :: amountDue @ensures coupon >= subtotal || result == subtotal - coupon
 example/main.dart :: amountDue @ensures result >= 0 && result <= subtotal
 example/main.dart :: amountDue @requires subtotal >= 0 && coupon >= 0
+example/order_flow/lib/data/cached_orders.dart :: CachedOrders.save @sequence reply = await _api.send(user, id) -> await _cache.put(user, reply)
+example/order_flow/lib/order_bloc.dart :: OrderBloc.onConfirm @sequence await _submit.run(account, order, emit)
+example/order_flow/lib/order_bloc.dart :: OrderBloc.onConfirm @sequence expanded emit(order) -> saved = await _api.send(account, order) -> await _cache.put(account, saved)
+example/order_flow/lib/order_repo.dart :: OrderRepo.save @sequence from CachedOrders in 'data/cached_orders.dart'
+example/order_flow/lib/submit_order.dart :: SubmitOrder.run @sequence pending(id) -> await _orders.save(owner, id)
 example/partition.dart :: partition @ensures 0 <= result && result <= xs.length
 example/partition.dart :: partition @ensures forall(0, result, (k) => xs[k] < limit)
 example/partition.dart :: partition @ensures forall(result, xs.length, (k) => xs[k] >= limit)

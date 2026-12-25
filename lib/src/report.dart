@@ -9,12 +9,17 @@ final class ContractReport {
     Iterable<LoopProof> loopProofs = const [],
     Iterable<ListStateProof> listProofs = const [],
     Iterable<CallProof> callProofs = const [],
+    Iterable<SequenceProof> sequenceProofs = const [],
   }) : issues = List.unmodifiableOf(issues),
        contracts = List.unmodifiableOf(contracts),
        sortProofs = List.unmodifiableOf(sortProofs),
        loopProofs = List.unmodifiableOf(loopProofs),
        listProofs = List.unmodifiableOf(listProofs),
-       callProofs = List.unmodifiableOf(callProofs);
+       callProofs = List.unmodifiableOf(callProofs),
+       sequenceProofs = List.unmodifiableOf(sequenceProofs);
+
+  /// Successful expanded asynchronous workflows rooted in this file.
+  final List<SequenceProof> sequenceProofs;
 
   /// Direct calls justified by a checked contract in a loop or list proof.
   final List<CallProof> callProofs;
@@ -42,6 +47,64 @@ final class ContractReport {
   bool get passed => issues.isEmpty;
 }
 
+/// A verified expansion of direct, awaited workflow calls.
+final class SequenceProof {
+  /// Stores the checked events and their source dependencies.
+  SequenceProof({
+    required this.declaration,
+    required Iterable<String> steps,
+    required Iterable<SequenceLink> calls,
+  }) : steps = List.unmodifiableOf(steps),
+       calls = List.unmodifiableOf(calls);
+
+  /// Qualified root declaration.
+  final String declaration;
+
+  /// Checked effects in order, using the root contract's names.
+  final List<String> steps;
+
+  /// Direct and nested calls, in expansion order.
+  final List<SequenceLink> calls;
+
+  /// Machine-readable workflow evidence.
+  Map<String, Object> toJson() => {
+    'declaration': declaration,
+    'steps': steps,
+    'calls': calls.map((c) => c.toJson()).toList(),
+  };
+}
+
+/// One dependency in a composed sequence proof.
+final class const SequenceLink({
+  /// Name of the caller.
+  required final String caller,
+
+  /// File containing this invocation.
+  required final String callerUri,
+
+  /// One-based line number of the invocation.
+  required final int line,
+
+  /// Name of the verified body.
+  required final String callee,
+
+  /// File containing the implementation.
+  required final String calleeUri,
+
+  /// Interface method when dispatch depends on an explicit implementation binding.
+  final String? via,
+}) {
+  /// Encodes the call site and any dispatch assumption.
+  Map<String, Object> toJson() => {
+    'caller': caller,
+    'callerUri': callerUri,
+    'line': line,
+    'callee': callee,
+    'calleeUri': calleeUri,
+    'via': ?via,
+  };
+}
+
 /// One source call checked on every path reaching it in a completed proof.
 final class const CallProof({
   /// Qualified name of the declaration containing the call.
@@ -49,6 +112,9 @@ final class const CallProof({
 
   /// Qualified name of the independently verified function.
   required final String callee,
+
+  /// Canonical target URI for a cross-file proof.
+  final String? calleeUri,
 
   /// One-based line number of the invocation.
   required final int line,
@@ -66,6 +132,7 @@ final class const CallProof({
   Map<String, Object> toJson() => {
     'caller': caller,
     'callee': callee,
+    'calleeUri': ?calleeUri,
     'line': line,
     'column': column,
     'requires': requires,
