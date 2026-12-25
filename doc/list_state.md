@@ -137,7 +137,8 @@ even when the final result would be correct.
   [invariant](invariants.md).
 - Use direct `xs[i] = value`, `xs.removeAt(i)` and `xs.insert(i, value)`.
   A removal may initialize a saved local or supply the second argument of
-  `insert`. List aliases, arbitrary calls, nested side effects and changes
+  `insert`. Calls to [verified helpers](composition.md) can also update
+  the list. List aliases, arbitrary calls, nested side effects and changes
   through another reference are outside the model.
 - Assume an ordinary writable list with compatible element types, stable
   field reads and sufficient capacity. Length-changing operations require a

@@ -36,6 +36,17 @@ tracks a copied occurrence independently of value equality. The verifier
 assumes ordinary writable Dart lists and sufficient capacity. `insert` and
 `removeAt` require growable lists. See `listProofs` in the report.
 
+## Calls checked by contract
+
+[Compositional verification](composition.md) applies to loop and list
+state proofs and their supported direct clients. Use `--modular` to
+select this model for direct scalar calls too. After checking a callee
+for all inputs satisfying its preconditions, Pur establishes each
+precondition at the call site. A fresh result and any changed list are
+constrained by the verified contract. The caller proof must hold for
+every such outcome. Unsupported operations and circular dependencies
+cannot supply assumptions. Look for `callProofs` in a successful report.
+
 ## Sorting
 
 [Sorting contracts](sorting.md) use occurrence labels and induction over
@@ -74,7 +85,8 @@ ordinary non-interfering list operations are assumptions.
   different members. `@increasing` requires each value to exceed its
   predecessor in declaration order. Neither accepts arguments or permits
   `@requires`. Combine them with `@ensures` to enforce specific values.
-- A verified top-level function can call another non-generic top-level
+- In the default scalar mode a verified top-level function can call
+  another non-generic top-level
   function in the same file with at least one `@ensures`. Supply every
   argument explicitly. Before evaluating the helper body, Pur checks
   each precondition using the caller's current path. Failure produces

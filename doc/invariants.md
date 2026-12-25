@@ -106,7 +106,8 @@ earlier item qualifies and that a `-1` result means the entire list was checked.
   Use `List<int>`, `List<bool>`, `List<String>` or a model with explicitly
   typed final fields in the same file or a direct local import. Use simple
   equality for labels and nullable names. To modify one input list, use
-  [list state contracts](list_state.md). Arbitrary calls, indirect indices,
+  [list state contracts](list_state.md). You can delegate a step to a
+  [verified helper](composition.md). Calls outside that subset, indirect indices,
   nested quantifiers and nonlinear products are outside this mode.
   Use the separate [sorting contracts](sorting.md) for supported in-place
   sorts. A loop directive opts the **whole** declaration into loop checking.

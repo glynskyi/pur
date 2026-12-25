@@ -8,6 +8,11 @@ The value checker uses symbolic execution to search for an input that breaks a
 rule. The workflow checks inspect the structure of your code. Both produce
 file and line diagnostics that can fail CI.
 
+With [compositional verification](doc/composition.md), Pur checks the
+preconditions at a call and uses the helper's verified postconditions
+afterwards. A [queue example](example/checked_calls.dart) proves that a
+failed search can never pass `-1` to a list edit.
+
 For [in-place list changes](doc/list_state.md), check that a drag preserves
 every card with `/// @ensures permutation(cards)`. Describe its destination
 with `originalIndex(cards[to]) == from`, even when two cards compare equal.
@@ -126,6 +131,29 @@ between the endpoints. The [full move contract](example/list_state.dart)
 checks the exact position of those cards too. The list must be growable.
 For two-pointer loops see [partitioning by a threshold](example/partition.dart)
 and the [proof guide](doc/list_state.md).
+
+### Is the call itself safe?
+
+Add this caller beside `move` in the same file. A missing key can produce
+`-1` and a saved index can go stale. The function accepts exactly the valid
+pairs. It preserves every card and puts the dragged occurrence in its slot.
+
+```dart
+/// @ensures permutation(cards)
+/// @ensures result == (0 <= i && i < cards.length && 0 <= j && j < cards.length)
+/// @ensures !result || originalIndex(cards[j]) == i
+bool tryMove<T>(List<T> cards, int i, int j) {
+  if (i < 0 || j < 0 || i >= cards.length || j >= cards.length) return false;
+  if (i != j) move(cards, i, j);
+  return true;
+}
+```
+
+Remove `j >= cards.length` and Pur reports `requires_failed` at the call.
+Restore the guard and remove just the destination guarantee from `move`.
+The helper still passes its permutation check, but `tryMove` can no longer
+establish where the card landed. See `callProofs` in `dart run pur --json`
+for the [verified calls](doc/composition.md).
 
 ### Did the search skip a reading?
 
@@ -429,6 +457,11 @@ to `debit` with `credit=0, price=1`. It checks the helper body using the
 caller's path conditions. See [composition.dart](example/composition.dart)
 for a second example comparing severity levels by a verified getter.
 
+Use `dart run pur --modular --json` to check whether the declared
+postconditions of `debit` suffice for `purchase`. Loop and list state
+proofs already use this rule. Direct calls between static methods of the
+same class are supported too. See [the scope and build_runner option](doc/composition.md).
+
 The scalar checker uses native signed 64-bit integers for Dart operations. It reports
 possible intermediate overflow, conflicting preconditions, unsupported
 operations and inconclusive checks as failures. Arithmetic in comments uses
@@ -714,7 +747,7 @@ dart test
 The CLI defaults to `lib/`. Pass files or directories to change the scope.
 `--require-contracts` fails an empty scan. `--json` emits a single report with
 `files`, `clauses`, `solver`, `queries`, `passed` and `issues`. Successful checks
-can include `sortProofs`, `loopProofs` and `listProofs`. Issues can include
+can include `sortProofs`, `loopProofs`, `listProofs` and `callProofs`. Issues can include
 a structured `counterexample`. With `--generate-regressions`, check
 `regressions` and `skippedRegressions` too. Exit status 0 means success, 1 means
 a failed check, 64 means invalid options and 66 means an input error.

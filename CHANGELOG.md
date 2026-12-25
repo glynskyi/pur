@@ -1,3 +1,15 @@
+## 0.16.0
+
+- Verify direct calls between same-file functions and between static methods
+  of one class. Check the helper independently, prove its preconditions at
+  the call and use its guarantees to check the caller.
+- Compose loop proofs, return values and in-place edits. Each call gets its
+  own `old` snapshot. Occurrence positions compose across permutations, and
+  growability requirements propagate to callers.
+- Use `--modular` for scalar calls, `modular: true` with the Dart API or
+  builder, and `callProofs` for source locations and contract counts.
+- See the [guide](doc/composition.md) and [queue example](example/checked_calls.dart).
+
 ## 0.15.0
 
 - Check changes to a single list parameter against its entry state with
