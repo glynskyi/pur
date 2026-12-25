@@ -183,6 +183,45 @@ List<int> pages(List<int> xs, int end) =>
       'The CLI and builder rejected three broken sorts and recovered.',
     );
 
+    final loops = File('example/invariants.dart').readAsStringSync();
+    source.writeAsStringSync(loops);
+    final induction = await run([...cli, '--write-lock', '--json']);
+    if (jsonDecode(induction) case {
+      'passed': true,
+      'loopProofs': [
+        {'declaration': 'transfer', 'inferred': false},
+        {'declaration': 'firstAbove', 'inferred': true},
+        {'declaration': 'sameStops', 'inferred': true},
+      ],
+    }) {
+      stdout.writeln('The CLI explained three inductive proofs.');
+    } else {
+      throw StateError(induction);
+    }
+    await run(build);
+    for (final (before, after, code) in [
+      ('remaining--;\n    moved++;', 'continue;', 'no_progress'),
+      ('i < samples.length', 'i <= samples.length', 'index_out_of_bounds'),
+      (' || left.name != right.name', '', 'invariant_step'),
+    ]) {
+      source.writeAsStringSync(loops.replaceFirst(before, after));
+      await run([...cli, '--check-lock'], failure: code);
+      await run(build, failure: code);
+    }
+    source.writeAsStringSync(
+      loops.replaceFirst(
+        '// @decreases remaining',
+        '// @decreases remaining + 1',
+      ),
+    );
+    await run([...cli, '--check-lock'], failure: 'contract_removed');
+    source.writeAsStringSync(loops);
+    await run([...cli, '--check-lock']);
+    await run(build);
+    stdout.writeln(
+      'The CLI and builder rejected three broken loops and recovered.',
+    );
+
     final tracking = File('example/events.dart').readAsStringSync();
     source.writeAsStringSync(tracking);
     await run([...cli, '--write-lock']);

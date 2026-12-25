@@ -11,6 +11,7 @@ import '../example/delivery.dart' as delivery;
 import '../example/errors.dart';
 import '../example/events.dart';
 import '../example/intervals.dart';
+import '../example/invariants.dart' as loops;
 import '../example/main.dart' as invoices;
 import '../example/reductions.dart';
 import '../example/rules.dart';
@@ -25,7 +26,19 @@ void main() {
       expect(report.issues, isEmpty);
       count += report.clauses;
     }
-    expect(count, 89);
+    expect(count, 102);
+  });
+
+  test('loop examples cover empty inputs, the first match and renames', () {
+    expect(loops.transfer(4), 4);
+    expect(loops.firstAbove([], 5), -1);
+    expect(loops.firstAbove([5, 2], 5), -1);
+    expect(loops.firstAbove([5, 6, 9], 5), 1);
+    const stop = loops.Stop(1, null);
+    expect(loops.sameStops([], []), isTrue);
+    expect(loops.sameStops([stop], []), isFalse);
+    expect(loops.sameStops([stop], [stop]), isTrue);
+    expect(loops.sameStops([stop], [const loops.Stop(1, 'Dock')]), isFalse);
   });
 
   test('reduce readings and evaluate a key even for a singleton', () {

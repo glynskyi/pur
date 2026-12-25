@@ -1,3 +1,17 @@
+## 0.14.0
+
+- Verify your own `while` and counted `for` loops with `// @invariant`.
+  Check initialization, preservation, index bounds, integer overflow and
+  postconditions on every return. Infer a decreasing measure from a comparison
+  or write `// @decreases`. Cover nested loops, `break` and `continue`.
+- Describe all elements in a processed range with `forall(lo, hi, (i) => ...)`.
+  Check read-only lists and comparisons of final fields. See the
+  [loop guide](doc/invariants.md) and [examples](example/invariants.dart).
+- Inspect `ContractReport.loopProofs`, CLI `--json` and build_runner reports.
+  The built-in Dart solver replays integer refutations. Z3 and cvc5 can
+  check the same obligations.
+- Extend selection and exchange sort recognition to scans starting at the pivot.
+
 ## 0.13.0
 
 - Prove ordered permutations with `@ensures sorted(items)`. Add `stable: true`

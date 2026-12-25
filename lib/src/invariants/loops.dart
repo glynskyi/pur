@@ -1,0 +1,278 @@
+part of 'verifier.dart';
+
+// The only writes accepted by _update are assignments and increments of
+// simple locals. Over-approximate those writes, including nested loops.
+final class _Writes extends RecursiveAstVisitor<void> {
+  final names = <String>{};
+  void add(Expression e) {
+    if (e is SimpleIdentifier) names.add(e.name);
+  }
+
+  @override
+  void visitAssignmentExpression(AssignmentExpression node) {
+    add(node.leftHandSide);
+    super.visitAssignmentExpression(node);
+  }
+
+  @override
+  void visitPrefixExpression(PrefixExpression node) {
+    if (const {'++', '--'}.contains(node.operator.lexeme)) add(node.operand);
+    super.visitPrefixExpression(node);
+  }
+
+  @override
+  void visitPostfixExpression(PostfixExpression node) {
+    add(node.operand);
+    super.visitPostfixExpression(node);
+  }
+}
+
+extension _Loops on _Verifier {
+  List<_State> exec(Statement stmt, _State s) {
+    tick();
+    switch (stmt) {
+      case Block(:final statements):
+        var states = [s];
+        for (final st in statements) {
+          states = [
+            for (final path in states)
+              if (path.jump == _Jump.normal) ...exec(st, path) else path,
+          ];
+          if (states.isEmpty) break;
+        }
+        return [for (final path in states) path.leave(s)];
+      case VariableDeclarationStatement(:final variables):
+        return [_declare(variables, s)];
+      case ExpressionStatement(:final expression):
+        return [_update(expression, s)];
+      case IfStatement(
+        caseClause: null,
+        :final expression,
+        :final thenStatement,
+        :final elseStatement,
+      ):
+        final test = boolean(eval(expression, s), expression.offset);
+        final otherwise = s.assume(test.not);
+        return [
+          ...exec(thenStatement, s.assume(test)),
+          if (elseStatement == null)
+            otherwise
+          else
+            ...exec(elseStatement, otherwise),
+        ];
+      case ReturnStatement(:final expression):
+        finish(s, expression == null ? null : eval(expression, s), stmt.offset);
+        return [];
+      case BreakStatement(label: null):
+        return [s.go(_Jump.stop)];
+      case ContinueStatement(label: null):
+        return [s.go(_Jump.next)];
+      case WhileStatement(:final condition, :final body):
+        return _loop(stmt, s, s, condition, body, const []);
+      case ForStatement(awaitKeyword: null, :final forLoopParts, :final body):
+        if (forLoopParts is ForParts && forLoopParts.condition != null) {
+          final start = switch (forLoopParts) {
+            ForPartsWithDeclarations(:final variables) => _declare(
+              variables,
+              s,
+            ),
+            ForPartsWithExpression(:final initialization) =>
+              initialization == null ? s : _update(initialization, s),
+            _ => reject(stmt, 'Use a scalar initializer.'),
+          };
+          return _loop(
+            stmt,
+            s,
+            start,
+            forLoopParts.condition!,
+            body,
+            forLoopParts.updaters,
+          );
+        }
+        reject(stmt, 'Use a counted for loop with a condition.');
+      case EmptyStatement():
+        return [s];
+      default:
+        reject(stmt, 'Unsupported statement in loop proof.');
+    }
+  }
+
+  _State _declare(VariableDeclarationList vars, _State s) {
+    if (vars.lateKeyword != null) reject(vars, 'Loop locals must be eager.');
+    for (final v in vars.variables) {
+      final id = v.name.lexeme, expr = v.initializer;
+      if (expr == null) {
+        reject(v, 'Initialize loop locals at their declaration.');
+      }
+      freshName(id, v.offset, s);
+      final value = eval(expr, s);
+      final type = vars.type?.toSource();
+      if (type != null &&
+          !(type == 'int' && value is Linear ||
+              type == 'bool' && value is Fact)) {
+        reject(vars, 'Use int, bool or inferred locals.');
+      }
+      s = s.bind(id, value);
+    }
+    return s;
+  }
+
+  _State _update(Expression expr, _State s) {
+    final (target, op, rhs) = switch (expr) {
+      AssignmentExpression(
+        :final leftHandSide,
+        :final operator,
+        :final rightHandSide,
+      ) =>
+        (leftHandSide, operator.lexeme, eval(rightHandSide, s)),
+      PrefixExpression(:final operand, :final operator) ||
+      PostfixExpression(
+        :final operand,
+        :final operator,
+      ) => (operand, operator.lexeme, one),
+      _ => reject(
+        expr,
+        'Use a separate local assignment or increment. Calls and side effects are unsupported.',
+      ),
+    };
+    if (target is! SimpleIdentifier || inputs.containsKey(target.name)) {
+      reject(target, 'Only local variables may change.');
+    }
+    final id = target.name, old = s.env[id];
+    if (old is Fact && rhs is Fact && op == '=') return s.bind(id, rhs);
+    if (old is! Linear || rhs is! Linear) {
+      reject(expr, 'Expected a scalar local update.');
+    }
+    final x = switch (op) {
+      '=' => rhs,
+      '++' || '+=' => old + rhs,
+      '--' || '-=' => old - rhs,
+      _ => reject(expr, 'Use =, +=, -=, ++ or --.'),
+    };
+    return s.bind(id, checked(x, s, expr.offset));
+  }
+
+  List<_State> _loop(
+    Statement stmt,
+    _State outer,
+    _State entry,
+    Expression guard,
+    Statement body,
+    List<Expression> updates,
+  ) {
+    final clauses = rules[stmt.offset] ?? const [];
+    final invariants = clauses.where((c) => c.kind == 'invariant').toList();
+    final decreases = clauses.where((c) => c.kind == 'decreases').toList();
+    if (invariants.isEmpty) {
+      fail(
+        stmt.offset,
+        'missing_invariant',
+        'Add @invariant before each loop in this function.',
+      );
+    }
+    if (decreases.length > 1) {
+      fail(
+        decreases.last.offset,
+        'invalid_contract',
+        'Use one @decreases per loop.',
+      );
+    }
+    final measure = decreases.firstOrNull ?? _infer(guard);
+    Linear rank(_State s) =>
+        integer(eval(parse(measure), s, measure), measure.offset);
+    void establish(_State s, bool initial) {
+      for (final c in invariants) {
+        prove(
+          s,
+          condition(c, s),
+          c.offset,
+          initial ? 'invariant_entry' : 'invariant_step',
+          'Cannot establish ${c.text} ${initial ? "on entry" : "after an iteration"}.',
+        );
+      }
+    }
+
+    establish(entry, true);
+
+    // Generalize exactly the locals potentially modified on a back edge.
+    // Old path constraints still describe the entry values, never the fresh
+    // ones. No bound on the number of iterations is used.
+    final writes = _Writes();
+    body.accept(writes);
+    for (final e in updates) {
+      e.accept(writes);
+    }
+    var head = entry;
+    for (final id in writes.names) {
+      if (!entry.env.containsKey(id)) continue;
+      final value = entry.env[id];
+      if (inputs.containsKey(id) || value is! Linear && value is! Fact) {
+        reject(stmt, 'Only scalar locals may change.');
+      }
+      head = symbolic(head, id, value is Fact);
+    }
+    for (final c in invariants) {
+      head = head.assume(condition(c, head));
+    }
+    final test = boolean(eval(guard, head), guard.offset);
+    final exits = [head.assume(test.not).leave(outer)];
+    final active = head.assume(test);
+    final before = rank(active);
+    prove(
+      active,
+      le(zero, before),
+      measure.offset,
+      'negative_measure',
+      'The measure ${measure.text} may start an iteration below zero.',
+    );
+    for (var path in exec(body, active)) {
+      if (path.jump == _Jump.stop) {
+        exits.add(path.go(_Jump.normal).leave(outer));
+        continue;
+      }
+      path = path.go(_Jump.normal).leave(entry);
+      for (final change in updates) {
+        path = _update(change, path);
+      }
+      establish(path, false);
+      prove(
+        path,
+        lt(rank(path), before),
+        measure.offset,
+        'no_progress',
+        'The measure ${measure.text} must strictly decrease on every continuing path.',
+      );
+    }
+    reports[stmt.offset] = LoopProof(
+      declaration: name,
+      loop: rules.keys.toList().indexOf(stmt.offset) + 1,
+      invariants: [for (final c in invariants) c.text],
+      decreases: measure.text,
+      inferred: decreases.isEmpty,
+    );
+    return exits;
+  }
+
+  Clause _infer(Expression guard) {
+    if (guard is ParenthesizedExpression) return _infer(guard.expression);
+    if (guard is BinaryExpression) {
+      final op = guard.operator.lexeme;
+      if (op == '&&') return _infer(guard.leftOperand);
+      if (const {'<', '>', '<=', '>='}.contains(op)) {
+        final a = guard.leftOperand.toSource(),
+            b = guard.rightOperand.toSource();
+        final (hi, lo) = op.startsWith('>') ? (a, b) : (b, a);
+        return Clause(
+          guard.offset,
+          'decreases',
+          '($hi) - ($lo)${op.endsWith("=") ? " + 1" : ""}',
+        );
+      }
+    }
+    fail(
+      guard.offset,
+      'missing_decreases',
+      'Add @decreases with a nonnegative integer measure.',
+    );
+  }
+}

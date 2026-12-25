@@ -17,6 +17,15 @@ it can read selected model, mapper and helper declarations from direct imports. 
 inheritance, aliases or overloaded operators. Run static analysis separately. Unmarked callers, overrides and
 other event registrations need their own contracts or tests.
 
+## User-supplied loop invariants
+
+A `// @invariant` or `// @decreases` on a `while` or counted `for` opts its
+whole declaration into [loop verification](invariants.md). This mode checks
+the body, the decrease on back edges and the declaration's own `@requires`
+and `@ensures` within its expression subset. Read-only input lists must be
+stable. A reported abstract state may be unreachable. Review the invariant
+before treating it as a failing input.
+
 ## Sorting
 
 [Sorting contracts](sorting.md) use occurrence labels and induction over

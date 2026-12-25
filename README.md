@@ -8,6 +8,11 @@ The value checker uses symbolic execution to search for an input that breaks a
 rule. The workflow checks inspect the structure of your code. Both produce
 file and line diagnostics that can fail CI.
 
+For [loops you write](doc/invariants.md), put `// @invariant` above a
+`for` or `while`. Pur checks the initial state, each iteration, termination,
+index safety and the result on every exit. For example, prove that a search
+returns the **first** matching reading even when several exceed a limit.
+
 For [custom sorting functions](doc/sorting.md), Pur infers loop invariants
 from Dart source. Check that the sort finishes, keeps every occurrence and
 preserves the input order of ties with `/// @ensures sorted(items, stable: true)`.
@@ -63,12 +68,14 @@ test other callers separately.
 
 ## Choose a contract
 
-Put one directive per documentation line, above any annotations such as
-`@override`. Start each line with `/// @` followed by the rule name.
+Put declaration rules on separate `/// @` lines above annotations such
+as `@override`. Inside a function, place loop rules immediately above
+the loop on separate `// @` lines.
 
 | Risk | Contract | What gets checked |
 | --- | --- | --- |
 | A debit spends too much | `@requires amount <= credit` | The assumption at each supported call in another verified function |
+| A search misses an earlier match | [`@invariant forall(0, i, (k) => samples[k] <= limit)`](doc/invariants.md) | Every item in the processed prefix, including paths through `continue` |
 | Equal-priority jobs change places | [`@ensures sorted(jobs, by: priority, stable: true)`](#will-tied-jobs-keep-their-place) | Order, preservation of every item and stability |
 | A loop counts invoices due today as overdue | `@ensures result == days.where((x) => x > 0).length` | Initial count and update for every prefix |
 | A callback skips a singleton | `@ensures calls(selector) == length` | Total invocations for each possible input length |
@@ -92,6 +99,32 @@ Put one directive per documentation line, above any annotations such as
 | Edits start running concurrently | `@transformer Edit sequential` | One direct `on<Edit>` registration with the named transformer |
 | An old request replaces a newer result | [`@ensures latest(Track, Poll)`](#which-request-wins) | Check direct BLoC emissions after each await, including errors and fallbacks |
 | A failed refresh shows stale data | `@emits catch Loading -> Failed` | Named states emitted by the catch path, paired with a normal path rule |
+
+### Did the search skip a reading?
+
+This function stops as soon as a sample exceeds the limit. The prefix
+`[0, i)` contains everything the loop has already ruled out.
+
+```dart
+/// @ensures result == -1 || (0 <= result && result < samples.length && samples[result] > limit)
+/// @ensures result != -1 || forall(0, samples.length, (k) => samples[k] <= limit)
+/// @ensures forall(0, result, (k) => samples[k] <= limit)
+int firstAbove(List<int> samples, int limit) {
+  // @invariant 0 <= i && i <= samples.length
+  // @invariant forall(0, i, (k) => samples[k] <= limit)
+  for (var i = 0; i < samples.length; i++) {
+    if (samples[i] > limit) return i;
+  }
+  return -1;
+}
+```
+
+Pur infers that `samples.length - i` decreases. Change the guard to
+`i <= samples.length` and it reports `index_out_of_bounds`. Stop one
+iteration early and the `-1` result fails its postcondition. Use
+`dart run pur --json example/invariants.dart` in a checkout to inspect
+`loopProofs`. See the [loop guide](doc/invariants.md) for explicit
+`@decreases`, read-only lists, assumptions and diagnostics.
 
 ### Will tied jobs keep their place?
 
@@ -679,6 +712,7 @@ Running `flutter build` by itself does not invoke this checker.
 | [Invoice](example/main.dart) | Coupon redemption |
 | [Time windows](example/intervals.dart) | A timestamp filter and two adjacent shifts with no gaps or duplicate scans |
 | [Sorting](example/sorting.dart) | Ticket priorities, in-place ordering and an original-index tie breaker |
+| [Custom loop invariants](example/invariants.dart) | Transfer a fixed total, find the first reading above a limit and detect renamed stops |
 | [Loops and call counts](example/reductions.dart) | Overdue invoices, bounded timesheets, peak demand and a single save |
 | [Business rules](example/rules.dart) | Stock reservation, page limits, adjacent time windows, team access, retry backoff, delivery estimates |
 | [Composition](example/composition.dart) | Credit checks across calls, alert severity escalation |

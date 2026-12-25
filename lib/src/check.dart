@@ -8,6 +8,7 @@ import 'collections.dart';
 import 'decisions.dart';
 import 'emissions.dart';
 import 'errors.dart';
+import 'invariants/verifier.dart';
 import 'linear.dart';
 import 'proof.dart';
 import 'report.dart';
@@ -85,6 +86,7 @@ PreparedChecks prepareChecks(
   final count = clauses.length;
   final contracts = <String>[];
   final sorts = <SortProof>[];
+  final loops = <LoopProof>[];
   if (count == 0) return empty();
   if (parsed.errors.isNotEmpty) {
     for (final error in parsed.errors) {
@@ -92,14 +94,17 @@ PreparedChecks prepareChecks(
     }
   } else {
     parsed.unit.accept(
-      _Checker(clauses, contracts, report, proofs, imports, sorts),
+      _Checker(clauses, contracts, report, proofs, imports, sorts, loops),
     );
     for (final clause in clauses.values) {
       report(
         Problem(
           clause.offset,
           'unattached',
-          'Place a /// directive above a supported declaration.',
+          clause.kind.startsWith('invariant') ||
+                  clause.kind.startsWith('decrease')
+              ? 'Place // @invariant or // @decreases immediately before a for or while loop.'
+              : 'Place a /// directive above a supported declaration.',
         ),
       );
     }
@@ -115,6 +120,7 @@ PreparedChecks prepareChecks(
       issues,
       contracts: contracts,
       sortProofs: sorts,
+      loopProofs: loops,
     );
   });
 }
@@ -141,6 +147,7 @@ final class _Checker(
   final List<Verification> proofs,
   final Map<String, String> imports,
   final List<SortProof> sorts,
+  final List<LoopProof> loops,
 ) extends RecursiveAstVisitor<void> {
   Iterable<Clause> _rules(AnnotatedNode node, String name) sync* {
     final tokens = node.documentationComment?.tokens ?? <Token>[];
@@ -150,7 +157,10 @@ final class _Checker(
       var clause = current;
       if (clause.kind == 'sequence' ||
           (clause.kind == 'ensures' &&
-              (clause.text.contains('.where(') || clause.text.contains('[')))) {
+              (clause.text.contains('.where(') ||
+                  clause.text.contains('[') ||
+                  clause.text.contains('forall(') ||
+                  clause.text.endsWith('&&')))) {
         while (i + 1 < tokens.length) {
           final next = tokens[i + 1].lexeme;
           if (!next.startsWith('///')) break;
@@ -227,6 +237,42 @@ final class _Checker(
     FormalParameterList? parameters,
     FunctionBody body,
   ) {
+    final rules = readLoopRules(body, pending);
+    if (rules.isNotEmpty) {
+      final qualified = '${declarationScope(node)}$name';
+      final header = _rules(node, name).toList();
+      for (final (index, clauses) in rules.values.indexed) {
+        for (final clause in clauses) {
+          contracts.add(
+            '$qualified loop[${index + 1}] @${clause.kind} ${clause.text}'
+                .trimRight(),
+          );
+        }
+      }
+      proofs.add((decisions) {
+        try {
+          loops.addAll(
+            verifyLoops(
+              node,
+              qualified,
+              parameters,
+              body,
+              header,
+              rules,
+              imports,
+              decisions,
+            ),
+          );
+        } on Problem catch (error) {
+          report(error);
+        } on Inconclusive catch (error) {
+          report(
+            Problem(body.offset, 'inconclusive', '$name: ${error.reason}'),
+          );
+        }
+      });
+      return;
+    }
     final values = <Clause>[];
     final counts = <Clause>[];
     late final transfer = ListTransfer(node, name, parameters, body, imports);

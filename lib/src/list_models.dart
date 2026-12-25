@@ -18,6 +18,17 @@ String? _elementType(TypeAnnotation? type) {
       : null;
 }
 
+/// Reuse the same typed field lookup for indexed loop assertions.
+String Function(String, String) loopFields(
+  AnnotatedNode node,
+  Map<String, String> imports,
+) {
+  final models = _Models(node, imports);
+  return (type, field) => models._field(type, field).toSource();
+}
+
+String? loopElementType(TypeAnnotation? type) => _elementType(type);
+
 // Share model resolution with the sorting verifier. A key projection must
 // have the same type and mutability checks as an integer total.
 void requireIntegerField(

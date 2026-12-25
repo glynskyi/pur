@@ -6,7 +6,8 @@ import 'clause.dart';
 
 bool needsModels(String source) =>
     contractMarker.hasMatch(source) &&
-    (RegExp(r'\bensures\s+calls\s*\(').hasMatch(source) ||
+    (RegExp(r'\b(invariant|decreases)\b').hasMatch(source) ||
+        RegExp(r'\bensures\s+calls\s*\(').hasMatch(source) ||
         (RegExp(r'\bensures\s+sorted\s*\(').hasMatch(source) &&
             RegExp(r'\bby\s*:').hasMatch(source)) ||
         RegExp(r'\.\s*sum\s*\(|\bresult\s*(?:\[|==\s*[\w$]+\s*\.\s*where\b)')

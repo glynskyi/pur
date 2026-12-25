@@ -56,6 +56,11 @@ final class ExternalDecisions(final SmtSolver solver) implements Decisions {
     }
     final zero = SmtInt.value(0);
     final problem = SmtProblem(rows.map((r) => r.smt.le(zero)));
+    return query(problem);
+  }
+
+  /// Use the same session and replay cache for compound Boolean obligations.
+  Model? query(SmtProblem problem) {
     final key = jsonEncode([problem.variables, problem.declarations]);
     final answer = _answers[key];
     if (answer == null) {
@@ -72,7 +77,7 @@ final class ExternalDecisions(final SmtSolver solver) implements Decisions {
       case SmtStatus.unknown:
         throw Inconclusive('${solver.backend.name} returned unknown.');
       case SmtStatus.sat:
-        if (!rows.every((r) => r.evaluate(answer.model) <= BigInt.zero)) {
+        if (!problem.accepts(answer.model)) {
           throw const Inconclusive('Counterexample failed validation in Dart.');
         }
         return answer.model;

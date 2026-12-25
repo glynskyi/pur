@@ -6,9 +6,14 @@ final class ContractReport {
     Iterable<ContractIssue> issues, {
     Iterable<String> contracts = const [],
     Iterable<SortProof> sortProofs = const [],
+    Iterable<LoopProof> loopProofs = const [],
   }) : issues = List.unmodifiableOf(issues),
        contracts = List.unmodifiableOf(contracts),
-       sortProofs = List.unmodifiableOf(sortProofs);
+       sortProofs = List.unmodifiableOf(sortProofs),
+       loopProofs = List.unmodifiableOf(loopProofs);
+
+  /// Checked user invariants and termination measures in source order.
+  final List<LoopProof> loopProofs;
 
   /// Successfully discharged sorting contracts, including the rule used.
   final List<SortProof> sortProofs;
@@ -25,6 +30,42 @@ final class ContractReport {
 
   /// True if every clause passed. Check [clauses] to detect an empty input.
   bool get passed => issues.isEmpty;
+}
+
+/// A loop checked by induction over an arbitrary number of iterations.
+final class LoopProof {
+  /// Records a loop after all obligations in its declaration succeed.
+  LoopProof({
+    required this.declaration,
+    required this.loop,
+    required Iterable<String> invariants,
+    required this.decreases,
+    required this.inferred,
+  }) : invariants = List.unmodifiableOf(invariants);
+
+  /// Qualified name of the enclosing function.
+  final String declaration;
+
+  /// One-based loop number in source order within that function.
+  final int loop;
+
+  /// Facts checked initially and after each continuing path.
+  final List<String> invariants;
+
+  /// Integer measure that strictly decreases on every back edge.
+  final String decreases;
+
+  /// Whether Pur derived the measure from the loop guard.
+  final bool inferred;
+
+  /// Machine-readable evidence for the CLI and builder.
+  Map<String, Object> toJson() => {
+    'declaration': declaration,
+    'loop': loop,
+    'invariants': invariants,
+    'decreases': decreases,
+    'inferred': inferred,
+  };
 }
 
 /// Evidence for one sorted permutation of a list parameter.

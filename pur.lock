@@ -50,6 +50,19 @@ example/intervals.dart :: inWindow @ensures result == scans.where((s) => start <
 example/intervals.dart :: shiftsFor @ensures result == 1
 example/intervals.dart :: shiftsFor @requires start < change && change < end
 example/intervals.dart :: shiftsFor @requires start <= at && at < end
+example/invariants.dart :: firstAbove @ensures forall(0, result, (k) => samples[k] <= limit)
+example/invariants.dart :: firstAbove @ensures result != -1 || forall(0, samples.length, (k) => samples[k] <= limit)
+example/invariants.dart :: firstAbove @ensures result == -1 || (0 <= result && result < samples.length && samples[result] > limit)
+example/invariants.dart :: firstAbove loop[1] @invariant 0 <= i && i <= samples.length
+example/invariants.dart :: firstAbove loop[1] @invariant forall(0, i, (k) => samples[k] <= limit)
+example/invariants.dart :: sameStops @ensures result == (a.length == b.length && forall(0, a.length, (k) => a[k].id == b[k].id && a[k].name == b[k].name))
+example/invariants.dart :: sameStops loop[1] @invariant 0 <= i && i <= a.length
+example/invariants.dart :: sameStops loop[1] @invariant forall(0, i, (k) => a[k].id == b[k].id)
+example/invariants.dart :: sameStops loop[1] @invariant forall(0, i, (k) => a[k].name == b[k].name)
+example/invariants.dart :: transfer @ensures result == units
+example/invariants.dart :: transfer @requires units >= 0
+example/invariants.dart :: transfer loop[1] @decreases remaining
+example/invariants.dart :: transfer loop[1] @invariant remaining >= 0 && moved >= 0 && moved + remaining == units
 example/main.dart :: amountDue @ensures coupon < subtotal || result == 0
 example/main.dart :: amountDue @ensures coupon >= subtotal || result == subtotal - coupon
 example/main.dart :: amountDue @ensures result >= 0 && result <= subtotal
