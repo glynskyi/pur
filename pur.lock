@@ -63,10 +63,41 @@ example/invariants.dart :: transfer @ensures result == units
 example/invariants.dart :: transfer @requires units >= 0
 example/invariants.dart :: transfer loop[1] @decreases remaining
 example/invariants.dart :: transfer loop[1] @invariant remaining >= 0 && moved >= 0 && moved + remaining == units
+example/list_state.dart :: incrementAll @ensures forall(0, xs.length, (k) => xs[k] == old(xs)[k] + 1)
+example/list_state.dart :: incrementAll @requires forall(0, xs.length, (k) => xs[k] < 9223372036854775807)
+example/list_state.dart :: incrementAll loop[1] @invariant 0 <= i && i <= xs.length
+example/list_state.dart :: incrementAll loop[1] @invariant forall(0, i, (k) => xs[k] == old(xs)[k] + 1)
+example/list_state.dart :: incrementAll loop[1] @invariant forall(i, xs.length, (k) => xs[k] == old(xs)[k])
+example/list_state.dart :: move @ensures forall(0, from, (k) => k >= to || originalIndex(xs[k]) == k)
+example/list_state.dart :: move @ensures forall(from + 1, xs.length, (k) => k <= to || originalIndex(xs[k]) == k)
+example/list_state.dart :: move @ensures forall(from, to, (k) => originalIndex(xs[k]) == k + 1)
+example/list_state.dart :: move @ensures forall(to + 1, from + 1, (k) => originalIndex(xs[k]) == k - 1)
+example/list_state.dart :: move @ensures originalIndex(xs[to]) == from
+example/list_state.dart :: move @ensures permutation(xs)
+example/list_state.dart :: move @requires 0 <= from && from < xs.length
+example/list_state.dart :: move @requires 0 <= to && to < xs.length
+example/list_state.dart :: reverse @ensures forall(0, xs.length, (k) => xs[k] == old(xs)[xs.length - 1 - k])
+example/list_state.dart :: reverse @ensures permutation(xs, old(xs))
+example/list_state.dart :: reverse loop[1] @invariant 0 <= lo && lo <= hi && lo + hi == xs.length
+example/list_state.dart :: reverse loop[1] @invariant forall(0, lo, (k) => xs[k] == old(xs)[xs.length - 1 - k])
+example/list_state.dart :: reverse loop[1] @invariant forall(hi, xs.length, (k) => xs[k] == old(xs)[xs.length - 1 - k])
+example/list_state.dart :: reverse loop[1] @invariant forall(lo, hi, (k) => xs[k] == old(xs)[k])
+example/list_state.dart :: swap @ensures forall(0, xs.length, (k) => k == i || k == j || xs[k] == old(xs)[k])
+example/list_state.dart :: swap @ensures permutation(xs)
+example/list_state.dart :: swap @ensures xs[i] == old(xs)[j] && xs[j] == old(xs)[i]
+example/list_state.dart :: swap @requires 0 <= i && i < xs.length
+example/list_state.dart :: swap @requires 0 <= j && j < xs.length
 example/main.dart :: amountDue @ensures coupon < subtotal || result == 0
 example/main.dart :: amountDue @ensures coupon >= subtotal || result == subtotal - coupon
 example/main.dart :: amountDue @ensures result >= 0 && result <= subtotal
 example/main.dart :: amountDue @requires subtotal >= 0 && coupon >= 0
+example/partition.dart :: partition @ensures 0 <= result && result <= xs.length
+example/partition.dart :: partition @ensures forall(0, result, (k) => xs[k] < limit)
+example/partition.dart :: partition @ensures forall(result, xs.length, (k) => xs[k] >= limit)
+example/partition.dart :: partition @ensures permutation(xs)
+example/partition.dart :: partition loop[1] @invariant 0 <= left && left <= right && right <= xs.length
+example/partition.dart :: partition loop[1] @invariant forall(0, left, (k) => xs[k] < limit)
+example/partition.dart :: partition loop[1] @invariant forall(right, xs.length, (k) => xs[k] >= limit)
 example/reductions.dart :: InvoiceKeys.computeKeys @ensures calls(selector) == length
 example/reductions.dart :: SubmitTimesheet.submit @awaits repository.save
 example/reductions.dart :: SubmitTimesheet.submit @ensures calls(analytics.track) <= 1

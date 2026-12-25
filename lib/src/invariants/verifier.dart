@@ -12,6 +12,7 @@ import 'logic.dart';
 part 'expressions.dart';
 part 'loops.dart';
 part 'lists.dart';
+part 'updates.dart';
 
 typedef LoopRules = Map<int, List<Clause>>;
 
@@ -75,7 +76,7 @@ final class _State(
   _State go(_Jump kind) => _State(env, facts, kind);
 }
 
-List<LoopProof> verifyLoops(
+({List<LoopProof> loops, ListStateProof? list}) verifyLoops(
   AnnotatedNode node,
   String name,
   FormalParameterList? signature,
@@ -84,6 +85,7 @@ List<LoopProof> verifyLoops(
   LoopRules rules,
   Map<String, String> imports,
   Decisions backend,
+  bool listState,
 ) {
   final result = switch (node) {
     MethodDeclaration(:final returnType) ||
@@ -100,8 +102,27 @@ List<LoopProof> verifyLoops(
       '$name: put loop rules in a synchronous int, bool or void function.',
     );
   }
-  final proof = _Verifier(node, name, result!, rules, imports, backend);
-  return proof.verify(signature, body.block, header);
+  final proof = _Verifier(
+    node,
+    name,
+    result!,
+    rules,
+    imports,
+    backend,
+    listState,
+  );
+  final loops = proof.verify(signature, body.block, header);
+  return (
+    loops: loops,
+    list: listState
+        ? ListStateProof(
+            declaration: name,
+            input: proof.subject,
+            permutation: proof.preserve,
+            operations: proof.operations,
+          )
+        : null,
+  );
 }
 
 final class _Verifier(
@@ -111,7 +132,12 @@ final class _Verifier(
   final LoopRules rules,
   final Map<String, String> imports,
   final Decisions backend,
+  final bool listState,
 ) {
+  late final String subject;
+  final operations = <String>{};
+  bool preserve = false;
+  String? binder;
   late final memory = _Memory(fresh);
   late final fieldType = loopFields(node, imports);
   bool quantifying = false;
@@ -189,6 +215,16 @@ final class _Verifier(
       }
     }
     inputs = s.env;
+    if (listState) {
+      final lists = inputs.values.whereType<_ListInput>();
+      if (lists.length != 1) {
+        reject(
+          signature,
+          'A list state proof needs exactly one list parameter to exclude aliasing.',
+        );
+      }
+      subject = lists.single.id;
+    }
     for (final c in header) {
       switch (c.kind) {
         case 'requires':
@@ -203,6 +239,7 @@ final class _Verifier(
         case 'ensures':
           parse(c);
           posts.add(c);
+          if (isPermutation(c)) preserve = true;
         default:
           fail(
             c.offset,
@@ -259,13 +296,22 @@ final class _Verifier(
   }
 
   void finish(_State s, Object? value, int offset) {
+    if (value != null) value = scalar(value);
     if (!(result == 'int' && value is Linear ||
         result == 'bool' && value is Fact ||
         result == 'void' && value == null)) {
       fail(offset, 'unsupported', 'Expected a $result return.');
     }
-    final visible = _State({...inputs, 'result': ?value}, s.facts);
+    final visible = _State({
+      ...inputs,
+      if (listState) subject: s.env[subject]!,
+      'result': ?value,
+    }, s.facts);
     for (final c in posts) {
+      if (isPermutation(c)) {
+        provePermutation(s, inputs[subject] as _ListInput, c.offset);
+        continue;
+      }
       prove(
         s,
         condition(c, visible),
@@ -276,11 +322,26 @@ final class _Verifier(
     }
   }
 
-  Fact condition(Clause c, _State s) => boolean(eval(parse(c), s, c), c.offset);
-  Fact boolean(Object value, int at) => value is Fact
-      ? value
-      : fail(at, 'unsupported', 'Expected a Boolean condition.');
-  Linear integer(Object value, int at) => value is Linear
-      ? value
-      : fail(at, 'unsupported', 'Expected an integer expression.');
+  Fact condition(Clause c, _State s) {
+    if (isPermutation(c)) {
+      if (c.kind != 'invariant') {
+        fail(
+          c.offset,
+          'invalid_contract',
+          'Use permutation as a postcondition or loop invariant.',
+        );
+      }
+      return preserved(s, inputs[subject] as _ListInput);
+    }
+    return boolean(eval(parse(c), s, c), c.offset);
+  }
+
+  Fact boolean(Object value, int at) => switch (scalar(value)) {
+    Fact f => f,
+    _ => fail(at, 'unsupported', 'Expected a Boolean condition.'),
+  };
+  Linear integer(Object value, int at) => switch (scalar(value)) {
+    Linear x => x,
+    _ => fail(at, 'unsupported', 'Expected an integer expression.'),
+  };
 }

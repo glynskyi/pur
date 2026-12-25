@@ -1,15 +1,26 @@
 part of 'verifier.dart';
 
-// The only writes accepted by _update are assignments and increments of
-// simple locals. Over-approximate those writes, including nested loops.
+// Over-approximate all supported scalar and list writes, including nested
+// loops and updaters. The interpreter rejects unsupported side effects.
 final class _Writes extends RecursiveAstVisitor<void> {
   final names = <String>{};
+  bool indexed = false, resizes = false;
+
+  @override
+  void visitMethodInvocation(MethodInvocation node) {
+    if (const {'insert', 'removeAt'}.contains(node.methodName.name)) {
+      resizes = true;
+    }
+    super.visitMethodInvocation(node);
+  }
+
   void add(Expression e) {
     if (e is SimpleIdentifier) names.add(e.name);
   }
 
   @override
   void visitAssignmentExpression(AssignmentExpression node) {
+    if (node.leftHandSide is IndexExpression) indexed = true;
     add(node.leftHandSide);
     super.visitAssignmentExpression(node);
   }
@@ -105,11 +116,21 @@ extension _Loops on _Verifier {
         reject(v, 'Initialize loop locals at their declaration.');
       }
       freshName(id, v.offset, s);
-      final value = eval(expr, s);
+      final Object value;
+      if (listState && isCall(expr, 'removeAt')) {
+        (s, value) = remove(expr as MethodInvocation, s);
+      } else {
+        value = eval(expr, s);
+      }
+      if (listState && value is _ListInput) {
+        reject(v, 'Use the list parameter directly. Aliases are unsupported.');
+      }
+      final projected = scalar(value);
       final type = vars.type?.toSource();
       if (type != null &&
-          !(type == 'int' && value is Linear ||
-              type == 'bool' && value is Fact)) {
+          !(type == 'int' && projected is Linear ||
+              type == 'bool' && projected is Fact ||
+              value is _Item && type == value.list.element)) {
         reject(vars, 'Use int, bool or inferred locals.');
       }
       s = s.bind(id, value);
@@ -118,7 +139,16 @@ extension _Loops on _Verifier {
   }
 
   _State _update(Expression expr, _State s) {
-    final (target, op, rhs) = switch (expr) {
+    if (listState && expr is MethodInvocation) {
+      if (isCall(expr, 'insert')) return insert(expr, s);
+      if (isCall(expr, 'removeAt')) return remove(expr, s).$1;
+    }
+    if (listState &&
+        expr is AssignmentExpression &&
+        expr.leftHandSide is IndexExpression) {
+      return store(expr.leftHandSide as IndexExpression, expr, s);
+    }
+    final (target, op, raw) = switch (expr) {
       AssignmentExpression(
         :final leftHandSide,
         :final operator,
@@ -138,8 +168,10 @@ extension _Loops on _Verifier {
     if (target is! SimpleIdentifier || inputs.containsKey(target.name)) {
       reject(target, 'Only local variables may change.');
     }
-    final id = target.name, old = s.env[id];
-    if (old is Fact && rhs is Fact && op == '=') return s.bind(id, rhs);
+    final id = target.name;
+    final old = scalar(s.env[id] ?? reject(target, 'Use a declared local.'));
+    final rhs = scalar(raw);
+    if (old is Fact && rhs is Fact && op == '=') return s.bind(id, raw);
     if (old is! Linear || rhs is! Linear) {
       reject(expr, 'Expected a scalar local update.');
     }
@@ -149,7 +181,7 @@ extension _Loops on _Verifier {
       '--' || '-=' => old - rhs,
       _ => reject(expr, 'Use =, +=, -=, ++ or --.'),
     };
-    return s.bind(id, checked(x, s, expr.offset));
+    return s.bind(id, op == '=' ? raw : checked(x, s, expr.offset));
   }
 
   List<_State> _loop(
@@ -203,9 +235,28 @@ extension _Loops on _Verifier {
       e.accept(writes);
     }
     var head = entry;
+    final mutates = listState && (writes.indexed || writes.resizes);
+    if (mutates) {
+      // Never reuse the entry cells at an arbitrary iteration. Preserve the
+      // total change only if every back edge will be checked against it.
+      final list = entry.env[subject]! as _ListInput;
+      final length = writes.resizes && !preserve ? fresh() : list.length;
+      head = head
+          .bind(
+            subject,
+            _ListInput(
+              subject,
+              list.element,
+              length,
+              '@${symbols++}',
+              preserve ? list.delta : fresh(),
+            ),
+          )
+          .assume(le(zero, length).and(le(length, highest)));
+    }
     for (final id in writes.names) {
       if (!entry.env.containsKey(id)) continue;
-      final value = entry.env[id];
+      final value = scalar(entry.env[id]!);
       if (inputs.containsKey(id) || value is! Linear && value is! Fact) {
         reject(stmt, 'Only scalar locals may change.');
       }
@@ -233,6 +284,14 @@ extension _Loops on _Verifier {
       path = path.go(_Jump.normal).leave(entry);
       for (final change in updates) {
         path = _update(change, path);
+      }
+      if (mutates && preserve) {
+        provePermutation(
+          path,
+          entry.env[subject]! as _ListInput,
+          stmt.offset,
+          step: true,
+        );
       }
       establish(path, false);
       prove(

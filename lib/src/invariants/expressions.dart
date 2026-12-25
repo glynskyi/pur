@@ -47,10 +47,8 @@ extension _Expressions on _Verifier {
           'index_out_of_bounds',
           'Cannot establish 0 <= ${index.toSource()} < ${list.id}.length.',
         );
-        if (const {'int', 'bool', 'String'}.contains(list.element)) {
-          return memory.value(list.id, list.element, ix);
-        }
-        return _Item(list, ix);
+        final item = _Item(list, ix);
+        return listState ? item : scalar(item);
       case PrefixedIdentifier(:final prefix, :final identifier):
         return select(read(prefix), identifier.name, at);
       case PropertyAccess(
@@ -62,6 +60,22 @@ extension _Expressions on _Verifier {
       case MethodInvocation(target: null, typeArguments: null)
           when spec != null && e.methodName.name == 'forall' && !e.isCascaded:
         return all(e, s, spec);
+      case MethodInvocation(target: null, typeArguments: null)
+          when spec != null &&
+              listState &&
+              e.methodName.name == 'old' &&
+              !e.isCascaded:
+        return oldValue(e, s, spec);
+      case MethodInvocation(target: null, typeArguments: null)
+          when spec != null &&
+              listState &&
+              e.methodName.name == 'originalIndex' &&
+              !e.isCascaded:
+        if (e.argumentList.arguments case [Expression element]) {
+          final item = read(element);
+          if (item is _Item) return memory.origin(item);
+        }
+        error('Use originalIndex(xs[i]) to identify an input occurrence.');
       case ParenthesizedExpression(:final expression):
         return read(expression);
       case BooleanLiteral(:final value):
@@ -90,7 +104,10 @@ extension _Expressions on _Verifier {
         }
         final b = read(rightOperand);
         if (op == '==' || op == '!=') {
-          final same = switch ((a, b)) {
+          final same = switch ((scalar(a), scalar(b))) {
+            (_Item _, _Item _) when listState => error(
+              'Compare final fields or use originalIndex(xs[i]) to track the exact occurrence.',
+            ),
             (Linear x, Linear y) => equal(x, y),
             (Fact x, Fact y) => x.iff(y),
             (_Label x, _Label y) when x.type == y.type => equal(

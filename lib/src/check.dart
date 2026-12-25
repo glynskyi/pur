@@ -87,6 +87,7 @@ PreparedChecks prepareChecks(
   final contracts = <String>[];
   final sorts = <SortProof>[];
   final loops = <LoopProof>[];
+  final lists = <ListStateProof>[];
   if (count == 0) return empty();
   if (parsed.errors.isNotEmpty) {
     for (final error in parsed.errors) {
@@ -94,7 +95,16 @@ PreparedChecks prepareChecks(
     }
   } else {
     parsed.unit.accept(
-      _Checker(clauses, contracts, report, proofs, imports, sorts, loops),
+      _Checker(
+        clauses,
+        contracts,
+        report,
+        proofs,
+        imports,
+        sorts,
+        loops,
+        lists,
+      ),
     );
     for (final clause in clauses.values) {
       report(
@@ -121,6 +131,7 @@ PreparedChecks prepareChecks(
       contracts: contracts,
       sortProofs: sorts,
       loopProofs: loops,
+      listProofs: lists,
     );
   });
 }
@@ -148,6 +159,7 @@ final class _Checker(
   final Map<String, String> imports,
   final List<SortProof> sorts,
   final List<LoopProof> loops,
+  final List<ListStateProof> lists,
 ) extends RecursiveAstVisitor<void> {
   Iterable<Clause> _rules(AnnotatedNode node, String name) sync* {
     final tokens = node.documentationComment?.tokens ?? <Token>[];
@@ -238,9 +250,10 @@ final class _Checker(
     FunctionBody body,
   ) {
     final rules = readLoopRules(body, pending);
-    if (rules.isNotEmpty) {
+    final header = _rules(node, name).toList();
+    final listState = usesListState(header, rules);
+    if (rules.isNotEmpty || listState) {
       final qualified = '${declarationScope(node)}$name';
-      final header = _rules(node, name).toList();
       for (final (index, clauses) in rules.values.indexed) {
         for (final clause in clauses) {
           contracts.add(
@@ -251,18 +264,19 @@ final class _Checker(
       }
       proofs.add((decisions) {
         try {
-          loops.addAll(
-            verifyLoops(
-              node,
-              qualified,
-              parameters,
-              body,
-              header,
-              rules,
-              imports,
-              decisions,
-            ),
+          final evidence = verifyLoops(
+            node,
+            qualified,
+            parameters,
+            body,
+            header,
+            rules,
+            imports,
+            decisions,
+            listState,
           );
+          loops.addAll(evidence.loops);
+          if (evidence.list case final proof?) lists.add(proof);
         } on Problem catch (error) {
           report(error);
         } on Inconclusive catch (error) {
@@ -277,7 +291,7 @@ final class _Checker(
     final counts = <Clause>[];
     late final transfer = ListTransfer(node, name, parameters, body, imports);
     final emissions = <Clause>[];
-    for (final clause in _rules(node, name)) {
+    for (final clause in header) {
       switch (clause.kind) {
         case 'ensures' when RegExp(r'^sorted\s*\(').hasMatch(clause.text):
           proofs.add((decisions) {

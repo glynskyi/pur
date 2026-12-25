@@ -71,6 +71,7 @@ final class _ContractBuilder(final PurSolver solver, final Duration timeout)
           'queries': session.queries,
           if (report.sortProofs.isNotEmpty) 'sortProofs': report.sortProofs,
           if (report.loopProofs.isNotEmpty) 'loopProofs': report.loopProofs,
+          if (report.listProofs.isNotEmpty) 'listProofs': report.listProofs,
         }),
       );
     }

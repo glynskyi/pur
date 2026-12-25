@@ -26,7 +26,7 @@ void main() {
       expect(report.issues, isEmpty);
       count += report.clauses;
     }
-    expect(count, 102);
+    expect(count, 133);
   });
 
   test('loop examples cover empty inputs, the first match and renames', () {

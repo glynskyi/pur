@@ -7,10 +7,15 @@ final class ContractReport {
     Iterable<String> contracts = const [],
     Iterable<SortProof> sortProofs = const [],
     Iterable<LoopProof> loopProofs = const [],
+    Iterable<ListStateProof> listProofs = const [],
   }) : issues = List.unmodifiableOf(issues),
        contracts = List.unmodifiableOf(contracts),
        sortProofs = List.unmodifiableOf(sortProofs),
-       loopProofs = List.unmodifiableOf(loopProofs);
+       loopProofs = List.unmodifiableOf(loopProofs),
+       listProofs = List.unmodifiableOf(listProofs);
+
+  /// List state contracts checked against a function-entry snapshot.
+  final List<ListStateProof> listProofs;
 
   /// Checked user invariants and termination measures in source order.
   final List<LoopProof> loopProofs;
@@ -30,6 +35,42 @@ final class ContractReport {
 
   /// True if every clause passed. Check [clauses] to detect an empty input.
   bool get passed => issues.isEmpty;
+}
+
+/// A checked in-place list contract for a single list parameter.
+final class ListStateProof {
+  /// Only completed proofs are recorded.
+  ListStateProof({
+    required this.declaration,
+    required this.input,
+    required this.permutation,
+    required Iterable<String> operations,
+  }) : operations = List.unmodifiableOf(operations);
+
+  /// Qualified name of the enclosing declaration.
+  final String declaration;
+
+  /// Name of the list parameter at function entry.
+  final String input;
+
+  /// Whether an explicit postcondition guarantees occurrence preservation.
+  final bool permutation;
+
+  /// Distinct list operations checked in the function body.
+  final List<String> operations;
+
+  /// Whether the program uses length-changing core list operations.
+  bool get requiresGrowable =>
+      operations.any((op) => op == 'removeAt' || op == 'insert');
+
+  /// Evidence and list assumptions for the CLI and builder.
+  Map<String, Object> toJson() => {
+    'declaration': declaration,
+    'input': input,
+    'permutation': permutation,
+    'operations': operations,
+    'requiresGrowable': requiresGrowable,
+  };
 }
 
 /// A loop checked by induction over an arbitrary number of iterations.

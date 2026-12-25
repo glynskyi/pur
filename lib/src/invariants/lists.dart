@@ -3,8 +3,14 @@ part of 'verifier.dart';
 final class _ListInput(
   final String id,
   final String element,
-  final Linear length,
-);
+  final Linear length, [
+  final String? revision,
+  final Linear? change,
+]) {
+  String get column => revision ?? id;
+  Linear get delta => change ?? zero;
+}
+
 final class _Item(final _ListInput list, final Linear index);
 final class _Label(final String type, final Linear token);
 final class _Cell(
@@ -46,7 +52,7 @@ extension _Lists on _Verifier {
       }.contains(type.replaceAll('?', ''))) {
         fail(at, 'unsupported', 'Use fields with stable, reflexive equality.');
       }
-      return memory.value('${target.list.id}.$field', type, target.index);
+      return memory.value('${target.list.column}.$field', type, target.index);
     }
     fail(
       at,
@@ -90,6 +96,7 @@ extension _Lists on _Verifier {
             end = integer(eval(hi, s, spec), spec.offset);
         final k = fresh(), q = fresh(), claim = le(one, q);
         final bound = s.bind(id, k).assume(le(start, k).and(lt(k, end)));
+        binder = id;
         final body = boolean(eval(expression, bound, spec), spec.offset);
         memory.quantifiers[q.terms.keys.single] = _All(
           claim,
@@ -103,6 +110,7 @@ extension _Lists on _Verifier {
       invalid();
     } finally {
       quantifying = false;
+      binder = null;
     }
   }
 }
@@ -111,6 +119,7 @@ extension _Lists on _Verifier {
 /// Quantifiers are instantiated afresh for each obligation, without sampling
 /// inputs or making any assumption about the number of loop iterations.
 final class _Memory(final Linear Function() fresh) {
+  final edits = <String, _Edit>{};
   final cells = <String, _Cell>{};
   final quantifiers = <String, _All>{};
   final _byIndex = <(String, String), Linear>{};
@@ -177,6 +186,12 @@ final class _Memory(final Linear Function() fresh) {
     for (final id in used) {
       if (cells[id] case final cell?) add(cell.index);
     }
+    if (relevant.isNotEmpty) {
+      for (final edit in edits.values) {
+        add(edit.index);
+        if (edit.item case _Item(:final index)) add(index);
+      }
+    }
     // A false universal has a fresh witness in range. The binder is private
     // to this occurrence, and so can serve directly as that witness.
     for (final q in relevant) {
@@ -192,6 +207,9 @@ final class _Memory(final Linear Function() fresh) {
         add(q.lo);
       }
     }
+    if (relevant.length * indices.length > 512) {
+      throw const Inconclusive('Too many range instances in a loop proof.');
+    }
     // Only implications entailed by the quantified formula are introduced.
     // Missing an instance can prevent a proof, never justify a false one.
     for (final q in relevant) {
@@ -205,6 +223,7 @@ final class _Memory(final Linear Function() fresh) {
       }
     }
     final result = [...facts, ...extra];
+    if (edits.isNotEmpty) expandEdits(result);
     final columns = <String, List<_Cell>>{};
     for (final id in _names(result)) {
       final cell = cells[id];
