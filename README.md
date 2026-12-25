@@ -13,6 +13,12 @@ preconditions at a call and uses the helper's verified postconditions
 afterwards. A [queue example](example/checked_calls.dart) proves that a
 failed search can never pass `-1` to a list edit.
 
+A repository can pass its own tests and still send the wrong order for a
+BLoC event. [Follow the request across files](doc/composition.md#checking-a-workflow-across-files)
+to check which order reaches the API, which reply reaches the cache and
+where each layer waits. The [example](example/order_flow/lib/order_bloc.dart)
+uses a plain Dart callback so you can try it without Flutter.
+
 For [in-place list changes](doc/list_state.md), check that a drag preserves
 every card with `/// @ensures permutation(cards)`. Describe its destination
 with `originalIndex(cards[to]) == from`, even when two cards compare equal.
@@ -73,8 +79,8 @@ implementation that always returns zero.
 
 **`@requires` describes what must hold on entry.** Pur checks `@ensures` on
 every reachable return under those assumptions. It also checks calls between
-verified top-level functions in the same file. Validate external inputs and
-test other callers separately.
+verified functions, including [imported helpers](doc/composition.md#imported-functions).
+Validate external inputs and test other callers separately.
 
 ## Choose a contract
 
@@ -100,6 +106,7 @@ the loop on separate `// @` lines.
 | A nullable mapper drops a parcel | `@ensures case Shipped() => Update(orderId, tracking)` | One returned mapping for that variant, including the fields passed to the constructor |
 | Two enum members share a wire code | `@unique` | Distinct integers across the entire enum |
 | A higher setting lowers the output | `@increasing` | Strictly increasing integer getter in declaration order |
+| A use case swaps two IDs | [`@sequence expanded`](doc/composition.md#checking-a-workflow-across-files) | Argument forwarding, order and awaits through checked calls |
 | A write completes too late | `@sequence await api.save -> await cache.put -> notify` | Order, count and explicit awaits on normal paths |
 | The cache receives a draft | `@sequence saved = await api.save -> await cache.put(saved)` | The write uses the response from this call |
 | A successful save disappears on the next read | [`@ensures sameKey(saved, replace)`](#can-the-next-screen-read-the-write) | Store, accessor pair and key including the account scope |
@@ -458,9 +465,9 @@ caller's path conditions. See [composition.dart](example/composition.dart)
 for a second example comparing severity levels by a verified getter.
 
 Use `dart run pur --modular --json` to check whether the declared
-postconditions of `debit` suffice for `purchase`. Loop and list state
-proofs already use this rule. Direct calls between static methods of the
-same class are supported too. See [the scope and build_runner option](doc/composition.md).
+postconditions of `debit` suffice for `purchase`. Imported helpers and loop
+and list state proofs already use this rule. Pur follows top-level functions
+and static methods in the same package. See [the scope and build_runner option](doc/composition.md).
 
 The scalar checker uses native signed 64-bit integers for Dart operations. It reports
 possible intermediate overflow, conflicting preconditions, unsupported
@@ -778,6 +785,7 @@ Running `flutter build` by itself does not invoke this checker.
 | [Custom loop invariants](example/invariants.dart) | Transfer a fixed total, find the first reading above a limit and detect renamed stops |
 | [Loops and call counts](example/reductions.dart) | Overdue invoices, bounded timesheets, peak demand and a single save |
 | [Business rules](example/rules.dart) | Stock reservation, page limits, adjacent time windows, team access, retry backoff, delivery estimates |
+| [BLoC → use case → repository](example/order_flow/lib/order_bloc.dart) | Follow an order and the matching receipt through four libraries |
 | [Composition](example/composition.dart) | Credit checks across calls, alert severity escalation |
 | [Collections](example/collections.dart) | Printed quantities, seat totals, enum labels, sales channels, hourly revenue |
 | [Parcel tracking](example/delivery.dart) | Decode a response, filter pending orders and return the updated timeline |

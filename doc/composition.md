@@ -59,11 +59,54 @@ multiple paths or a loop is reported once. Read `listProofs` for the
 operations and growability requirements inherited from helpers. Look at
 `loopProofs` for the actual induction obligations.
 
+## Imported functions
+
+Put the two functions below in the same package and run
+`dart run pur --json lib/purchase.dart`. Pur checks `debit` independently,
+proves its precondition at the call and uses only its guarantee. Removing
+the guard fails at the caller. Replacing the guarantee with
+`result >= 0` loses the proof of the exact charge, even with the original
+implementation.
+
+```dart
+// lib/balance.dart
+/// @requires amount >= 0 && amount <= credit
+/// @ensures result == credit - amount
+int debit(int credit, int amount) => credit - amount;
+```
+
+```dart
+// lib/purchase.dart
+import 'balance.dart' as ledger show debit;
+
+/// @requires credit >= 0 && price >= 0
+/// @ensures result == (price > credit ? credit : credit - price)
+int purchase(int credit, int price) {
+  if (price > credit) return credit;
+  return ledger.debit(credit, price);
+}
+```
+
+Both entry points follow relative and `package:` imports under this package's
+`lib/`. The builder tracks the files read for each proof. Use a direct
+import at each step. Prefixes, `show` and `hide` work for helpers.
+Re-exports, parts, deferred and conditional imports, inherited members and
+other packages are outside the resolver. Keep `dart analyze` in CI for type
+checking. A `callProofs` entry includes `calleeUri` when it crosses a file
+boundary. A failed dependency gives its location in the caller's diagnostic.
+
+For an in-memory check, pass `checkContracts` or `PurVerifier.check` the
+entry text, `path: 'package:shop/purchase.dart'` and
+`imports: {'package:shop/balance.dart': balanceSource}`. Include every
+source on the path, including any concrete implementations. Relative map
+keys are relative to the entry file. Imports in each file resolve from
+that file. These APIs never fetch missing sources.
+
 ## Scalar calls
 
 Loop and list state proofs use verified summaries automatically. An
 annotated function forwarding a loop result can use that result directly.
-For a chain of ordinary integer or Boolean functions, choose `--modular`
+For a chain of same-file integer or Boolean functions, choose `--modular`
 to check whether each contract is sufficient for its clients.
 
 ```sh
@@ -118,8 +161,8 @@ occurrences is unavailable.
 
 ## Supported boundary
 
-- Use two top-level functions in one file, or unqualified calls between
-  static methods of one class. Give each helper at least one `@ensures`.
+- Use top-level functions or static methods. Qualify an imported static
+  method with its class. Give each helper at least one `@ensures`.
   The source may place a caller before its helper.
 - Use synchronous `int`, `bool` or `void` functions with explicit `int`,
   `bool` and `List<T>` arguments. Supply all positional and named arguments.
@@ -133,11 +176,89 @@ occurrences is unavailable.
   [snapshot contract](list_state.md). Do not pass an alias. A loop
   calling a writer must establish its [invariants](invariants.md)
   again after every continuing path.
-- Imported functions, dispatch through an object, callbacks, recursion
-  and asynchronous work are outside this model. Pur checks marked
+- Dispatch through an object, callbacks, recursion and asynchronous work
+  are outside this mathematical model. Pur checks marked
   declarations. Test the surrounding UI, real list capabilities,
   external inputs and persistence separately. Run `dart analyze` too.
 - As with any abstract proof, an unproved goal may indicate a weak
   specification. An abstract state can include an outcome the present
   implementation never produces. Reproduce the behavior before treating
   it as an application bug.
+
+## Checking a workflow across files
+
+Suppose a BLoC accepts an order ID and an account ID, both integers.
+An accidental swap still type-checks. Even a repository with passing
+local contracts could send the wrong ID. State the required end-to-end
+sequence on the handler where the meanings of both IDs are known.
+
+From a checkout of Pur, run the [example](../example/order_flow/lib/order_bloc.dart).
+
+```sh
+dart run pur --json example/order_flow/lib/order_bloc.dart
+```
+
+1. [OrderBloc](../example/order_flow/lib/order_bloc.dart) declares the
+   local call and the operations expected after following it.
+
+   ```dart
+   /// @sequence await _submit.run(account, order, emit)
+   /// @sequence expanded emit(order)
+   /// -> saved = await _api.send(account, order)
+   /// -> await _cache.put(account, saved)
+   ```
+
+2. [SubmitOrder](../example/order_flow/lib/submit_order.dart) calls
+   `pending(id)` and then awaits `_orders.save(owner, id)`. Its ordinary
+   `@sequence` checks those two statements. Pur substitutes the caller's
+   `emit`, `order` and `account` for `pending`, `id` and `owner`.
+
+3. [OrderRepo](../example/order_flow/lib/order_repo.dart) declares the
+   implementation to check. This reference appears only in a comment.
+
+   ```dart
+   /// @sequence from CachedOrders in 'data/cached_orders.dart'
+   Future<void> save(int owner, int orderId);
+   ```
+
+4. [CachedOrders](../example/order_flow/lib/data/cached_orders.dart) implements
+   that interface. Pur checks the local sequence against the concrete body,
+   including the direct wait for the cache. The contract binds `reply` to
+   the local `receipt`. The outer contract calls the same value `saved`.
+   Repeated invocations each get a fresh result.
+
+Read `sequenceProofs` in the CLI JSON or the builder's `.pur.json` report.
+`steps` contains the checked sequence in the caller's vocabulary. `calls`
+gives the source locations and destinations of both links. `via` records
+the selected interface method.
+
+**Try breaking it.** In `cached_orders.dart` change `_api.send(user, id)`
+to `_api.send(id, user)` in both the code and its comment. Check that file
+alone, then rerun the command above. The repository passes. The handler
+reports `sequence_mismatch` at step 2. Changing only the body instead yields
+`unproved_callee` with the failing file and line. Restore both occurrences.
+Use `--check-lock lib` on the full package to detect deleted contracts too.
+
+### What the workflow check covers
+
+- Use straight-line `async` blocks returning `Future<void>`. Write one local
+  `@sequence` with arguments for every statement. Directly await linked
+  procedures. Use explicit required parameters, positional or named. Pass
+  simple references or a callback's `.call` tear-off across a link.
+- A receiver can be a typed parameter or an explicitly typed final field,
+  including a primary constructor field. A bound class must directly
+  implement or extend the declared owner, with a matching method signature
+  and a checked body. The proof assumes runtime dispatch picks that
+  implementation. Confirm the registration separately.
+- Workflows verify the order, arguments and explicit awaits of the specified
+  calls on normal completion. Each unexpanded operation is identified by its
+  spelling. Keep data references stable. Use a fresh label for a result
+  stored in an eager final local. Pass it as an argument to later calls.
+- A wildcard `_` deliberately leaves a value opaque. Nested argument
+  expressions, getters, callbacks and external APIs may have effects of
+  their own. Pur does not execute them or infer their semantics. Keep tests
+  for failures, cancellation, scheduling, persistence and dependency injection.
+  Branches, loops and `try` blocks can use separate local checks.
+- Expansion requires at least one checked link. A missing intermediate
+  contract can leave an operation as a leaf. Spell out the required
+  downstream actions in the outer contract and inspect the links in CI.

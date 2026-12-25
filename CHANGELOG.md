@@ -1,3 +1,18 @@
+## 0.17.0
+
+- Check calls across libraries under one package's `lib/`. Verify imported
+  scalar, loop and list helpers from source and report `calleeUri` on
+  imported calls. Relative and `package:` imports can use prefixes and filters.
+- Trace a BLoC handler through a use case and a repository with
+  [expanded sequences](doc/composition.md#checking-a-workflow-across-files).
+  Use `@sequence from` to select an implementation explicitly. The check is
+  conditional on that dispatch choice and covers normal completion.
+- Inspect `sequenceProofs` in CLI and builder reports. Nested failures show
+  the path to the failed dependency. A change to a repository can invalidate
+  a caller's build even when the repository passes in isolation.
+- Try the [four-file example](example/order_flow/lib/order_bloc.dart)
+  with `dart run pur --json example/order_flow/lib/order_bloc.dart`.
+
 ## 0.16.0
 
 - Verify direct calls between same-file functions and between static methods

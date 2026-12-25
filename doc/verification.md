@@ -13,7 +13,9 @@ when adding rules. Use `--check-lock` to protect existing ones.
 
 The checker assumes well-typed Dart and ordinary, unshadowed core and library
 names. For [list contracts](collections.md) and [call counts](induction.md#count-invocations)
-it can read selected model, mapper and helper declarations from direct imports. There is no general resolution of types,
+it can read selected model, mapper and helper declarations from direct imports.
+[Composition](composition.md) follows successive direct imports within the same
+package. There is no general resolution of types,
 inheritance, aliases or overloaded operators. Run static analysis separately. Unmarked callers, overrides and
 other event registrations need their own contracts or tests.
 
@@ -38,9 +40,9 @@ assumes ordinary writable Dart lists and sufficient capacity. `insert` and
 
 ## Calls checked by contract
 
-[Compositional verification](composition.md) applies to loop and list
-state proofs and their supported direct clients. Use `--modular` to
-select this model for direct scalar calls too. After checking a callee
+[Compositional verification](composition.md) applies to imported helpers,
+loop and list state proofs and their supported clients. Use `--modular` to
+select this model for same-file scalar calls too. After checking a callee
 for all inputs satisfying its preconditions, Pur establishes each
 precondition at the call site. A fresh result and any changed list are
 constrained by the verified contract. The caller proof must hold for
@@ -235,6 +237,13 @@ must include a direct await of `db.put`. Every matching inner call must
 belong to one of these callbacks. Further nesting fails. Conditional
 calls are still allowed. The arrow asserts that the named wrapper waits
 for the callback's future. Verify this assumption against the wrapper.
+
+**[`@sequence expanded`](composition.md#checking-a-workflow-across-files)**
+compares the expected calls with the checked local sequences of cooperating
+`Future<void>` procedures. Each link must be directly awaited. An interface
+needs an explicit `@sequence from` binding. Inspect `sequenceProofs` for the
+assumed implementation and the call sites. Run a test with the actual
+dependency injection setup and delayed futures to check scheduling.
 
 **`@sequence`** projects each path onto the named calls, preserving repetition
 and whether each call has a direct `await`. Every normal exit must match the
