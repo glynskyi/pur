@@ -66,7 +66,9 @@ extension on _Sort {
     // A bubble pass must cover the whole unfinished portion. Additional
     // comparisons within an already fixed suffix or prefix are harmless.
     final remaining = _n - _one - _pass;
-    if (!pass.atMost(remaining, width) || !pass.atMost(width, _n - _one)) {
+    final fromSelf = _same(width, remaining + _one);
+    if (!fromSelf &&
+        (!pass.atMost(remaining, width) || !pass.atMost(width, _n - _one))) {
       fail(
         inner.site,
         'sort_coverage',
@@ -75,11 +77,19 @@ extension on _Sort {
     }
     final last = _n - _one;
     return _provePairs(inner, [
-      ('bubble', _step, _step + _one),
-      ('bubbleReverse', last - _step - _one, last - _step),
+      if (!fromSelf) ...[
+        ('bubble', _step, _step + _one),
+        ('bubbleReverse', last - _step - _one, last - _step),
+      ],
       if (_same(width, remaining)) ...[
         ('exchange', _pass, _pass + _one + _step),
         ('exchangeReverse', last - _pass - _one - _step, last - _pass),
+      ],
+      // Step zero pairs the endpoint with itself. Both slots then hold one
+      // occurrence, so the tie branch can only write that occurrence back.
+      if (fromSelf) ...[
+        ('exchange', _pass, _pass + _step),
+        ('exchangeReverse', last - _pass - _step, last - _pass),
       ],
     ], null);
   }

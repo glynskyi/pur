@@ -2,7 +2,9 @@ part of 'sort.dart';
 
 extension on _Sort {
   // At the start of step k the chosen position is any minimum of
-  // [pass, pass+k]. The only new candidate is pass+k+1.
+  // [pass, pass+k]. The only new candidate is pass+k+1. A scan that starts
+  // at pass first compares that occurrence with itself, so either branch
+  // keeps the same index and every later step is unchanged.
   String selection(_Indices pass, List<Statement> work, Statement outer) {
     final choice = _local(work.removeAt(0), mutable: true)!;
     final id = choice.name.lexeme;
@@ -11,10 +13,11 @@ extension on _Sort {
       fail(choice, 'sort_coverage', 'Start with the first unselected item.');
     }
     final loop = _Sweep.take(pass, work, _step, outer);
-    final next = _pass + _one + _step;
+    final fromSelf = _same(loop.count, _n - _pass);
+    final next = fromSelf ? _pass + _step : _pass + _one + _step;
     if (loop.counter == id ||
         loop.guard != null ||
-        !_same(loop.count, _n - _pass - _one)) {
+        !fromSelf && !_same(loop.count, _n - _pass - _one)) {
       fail(loop.site, 'sort_coverage', 'Visit each remaining candidate once.');
     }
     final branch = loop.body.singleOrNull;

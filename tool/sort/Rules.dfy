@@ -178,6 +178,14 @@ lemma Retain(a: seq<Item>, s: seq<Item>, l: int, r: int, start: int)
   }
 }
 
+// An exchange scan may begin with its endpoint. Reading and writing one
+// slot through two equal indices leaves the list unchanged.
+lemma Self(a: seq<Item>, p: int)
+  requires 0 <= p < |a|
+  ensures a[p := a[p]][p := a[p]] == a
+{
+}
+
 ghost method Pass(a: seq<Item>, end: int, stable: bool, adjacent: bool)
     returns (s: seq<Item>)
   requires 0 <= end < |a| && Final(a,end+1)
@@ -361,7 +369,9 @@ lemma Place(a: seq<Item>, p: int, b: int)
   }
 }
 
-ghost method Selection(a: seq<Item>, extraPass: bool) returns (s: seq<Item>)
+// A scan from p itself compares one occurrence with itself at first.
+ghost method Selection(a: seq<Item>, extraPass: bool, fromSelf: bool)
+    returns (s: seq<Item>)
   ensures Result(a,s,false)
 {
   s := a;
@@ -372,9 +382,9 @@ ghost method Selection(a: seq<Item>, extraPass: bool) returns (s: seq<Item>)
     invariant |s| == |a| && multiset(s) == multiset(a)
     decreases count-p
   {
-    var b,j := p,p+1;
+    var b,j := p, if fromSelf then p else p+1;
     while j < |s|
-      invariant p <= b < j <= |s|
+      invariant p <= b < |s| && p <= j <= |s| && b <= j && (b == j ==> j == p)
       invariant forall k :: p <= k < j ==> s[b].key <= s[k].key
       decreases |s|-j
     {

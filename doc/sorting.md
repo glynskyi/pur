@@ -74,7 +74,8 @@ An insertion loop may use `while (j > 0 && ...)` or a counted inner loop
 with a conditional `break`. Bubble and exchange passes must finish the
 unfinished region. Selection uses an index initialized at the start of the
 remaining suffix, a forward scan with a conditional index update and a final
-swap. Selection and non-adjacent exchange cannot promise stability in
+swap. A selection or exchange scan may start at the first unsorted item
+itself (`j = i`) or at the next one. Selection and non-adjacent exchange cannot promise stability in
 general. Selecting the 1 in `A₂, B₂, C₁` by swapping it with A puts B before A.
 
 ## Sorting via the SDK

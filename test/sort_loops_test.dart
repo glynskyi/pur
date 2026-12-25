@@ -155,6 +155,53 @@ void main() {
       );
     },
   );
+  test('a scan may begin by comparing the pivot with itself', () {
+    proves(select.replaceFirst('next = first+1', 'next = first'), 'selection');
+    proves(
+      select
+          .replaceFirst('next = first+1', 'next = first')
+          .replaceFirst('< prices[winner]', '<= prices[winner]'),
+      'selection',
+    );
+    rejects(
+      select.replaceFirst('next = first+1', 'next = first+2'),
+      'sort_coverage',
+    );
+    // The same number of steps from the next item would leave the list.
+    rejects(
+      select.replaceFirst('next < prices.length', 'next <= prices.length'),
+      'possible_overflow',
+    );
+    final exchange = sweep(
+      start: 'p',
+      bound: 'k<n',
+      left: 'p',
+      right: 'k',
+      stable: false,
+    );
+    proves(exchange, 'exchange');
+    proves(
+      sweep(
+        start: 'n-1-p',
+        bound: 'k>=0',
+        step: 'k--',
+        left: 'k',
+        right: 'n-1-p',
+        stable: false,
+      ),
+      'exchangeReverse',
+    );
+    rejects(
+      exchange.replaceFirst('stable: false', 'stable: true'),
+      'stability_unproved',
+    );
+    rejects(
+      exchange.replaceFirst('a[k] = x;', 'a[k] = y;'),
+      'sort_permutation',
+    );
+    // Adjacent comparisons over the same range would read past the end.
+    rejects(sweep(bound: 'k < n - p'), 'sort_index');
+  });
   test('hole invariant holds with both cursor conventions and early exits', () {
     proves(shift, 'insertion');
     proves(
