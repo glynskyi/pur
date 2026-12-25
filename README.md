@@ -8,6 +8,11 @@ The value checker uses symbolic execution to search for an input that breaks a
 rule. The workflow checks inspect the structure of your code. Both produce
 file and line diagnostics that can fail CI.
 
+For [in-place list changes](doc/list_state.md), check that a drag preserves
+every card with `/// @ensures permutation(cards)`. Describe its destination
+with `originalIndex(cards[to]) == from`, even when two cards compare equal.
+Use `old(cards)` to read the input before any writes.
+
 For [loops you write](doc/invariants.md), put `// @invariant` above a
 `for` or `while`. Pur checks the initial state, each iteration, termination,
 index safety and the result on every exit. For example, prove that a search
@@ -75,6 +80,7 @@ the loop on separate `// @` lines.
 | Risk | Contract | What gets checked |
 | --- | --- | --- |
 | A debit spends too much | `@requires amount <= credit` | The assumption at each supported call in another verified function |
+| Reordering loses a card or duplicates another | [`@ensures permutation(cards)`](doc/list_state.md) | Every input occurrence survives exactly once |
 | A search misses an earlier match | [`@invariant forall(0, i, (k) => samples[k] <= limit)`](doc/invariants.md) | Every item in the processed prefix, including paths through `continue` |
 | Equal-priority jobs change places | [`@ensures sorted(jobs, by: priority, stable: true)`](#will-tied-jobs-keep-their-place) | Order, preservation of every item and stability |
 | A loop counts invoices due today as overdue | `@ensures result == days.where((x) => x > 0).length` | Initial count and update for every prefix |
@@ -99,6 +105,27 @@ the loop on separate `// @` lines.
 | Edits start running concurrently | `@transformer Edit sequential` | One direct `on<Edit>` registration with the named transformer |
 | An old request replaces a newer result | [`@ensures latest(Track, Poll)`](#which-request-wins) | Check direct BLoC emissions after each await, including errors and fallbacks |
 | A failed refresh shows stale data | `@emits catch Loading -> Failed` | Named states emitted by the catch path, paired with a normal path rule |
+
+### Did the right card move?
+
+For a drop at a final index, the new list must contain exactly the same
+occurrences. Checking the destination also catches removing the wrong item.
+
+```dart
+/// @requires 0 <= from && from < cards.length
+/// @requires 0 <= to && to < cards.length
+/// @ensures permutation(cards)
+/// @ensures originalIndex(cards[to]) == from
+void move<T>(List<T> cards, int from, int to) {
+  cards.insert(to, cards.removeAt(from));
+}
+```
+
+A swap can satisfy both guarantees while changing the order of the cards
+between the endpoints. The [full move contract](example/list_state.dart)
+checks the exact position of those cards too. The list must be growable.
+For two-pointer loops see [partitioning by a threshold](example/partition.dart)
+and the [proof guide](doc/list_state.md).
 
 ### Did the search skip a reading?
 
@@ -686,7 +713,8 @@ dart test
 
 The CLI defaults to `lib/`. Pass files or directories to change the scope.
 `--require-contracts` fails an empty scan. `--json` emits a single report with
-`files`, `clauses`, `solver`, `queries`, `passed` and `issues`. Issues can include
+`files`, `clauses`, `solver`, `queries`, `passed` and `issues`. Successful checks
+can include `sortProofs`, `loopProofs` and `listProofs`. Issues can include
 a structured `counterexample`. With `--generate-regressions`, check
 `regressions` and `skippedRegressions` too. Exit status 0 means success, 1 means
 a failed check, 64 means invalid options and 66 means an input error.
@@ -712,6 +740,8 @@ Running `flutter build` by itself does not invoke this checker.
 | [Invoice](example/main.dart) | Coupon redemption |
 | [Time windows](example/intervals.dart) | A timestamp filter and two adjacent shifts with no gaps or duplicate scans |
 | [Sorting](example/sorting.dart) | Ticket priorities, in-place ordering and an original-index tie breaker |
+| [List updates](example/list_state.dart) | Swap, reverse, increment in place and move a card while preserving the other cards' order |
+| [Two-pointer partition](example/partition.dart) | Split readings by a threshold without losing duplicates |
 | [Custom loop invariants](example/invariants.dart) | Transfer a fixed total, find the first reading above a limit and detect renamed stops |
 | [Loops and call counts](example/reductions.dart) | Overdue invoices, bounded timesheets, peak demand and a single save |
 | [Business rules](example/rules.dart) | Stock reservation, page limits, adjacent time windows, team access, retry backoff, delivery estimates |

@@ -94,8 +94,8 @@ earlier item qualifies and that a `-1` result means the entire list was checked.
   body and after each continuing path, including the last update.
 - Use synchronous top-level functions or methods returning `int`, `bool`
   or `void`. Inputs are explicitly typed `int`, `bool` or `List<T>`.
-  Initialize locals eagerly, use distinct names and update only scalar
-  locals. Supported statements include blocks, `if`, `else`, `return`,
+  Initialize locals eagerly and use distinct names. By default, only
+  scalar locals may change. Supported statements include blocks, `if`, `else`, `return`,
   unlabeled `break` and `continue`. Use separate assignments, `+=`, `-=`,
   `++` or `--`. A `for` updater runs on `continue` and skips `break`.
 - Use decimal integers, addition, subtraction, constant scaling, comparisons,
@@ -105,8 +105,9 @@ earlier item qualifies and that a `-1` result means the entire list was checked.
 - Read `length`, `isEmpty`, `isNotEmpty`, and elements by scalar index.
   Use `List<int>`, `List<bool>`, `List<String>` or a model with explicitly
   typed final fields in the same file or a direct local import. Use simple
-  equality for labels and nullable names. Calls, mutable inputs, indirect
-  indices, nested quantifiers and nonlinear products are outside this mode.
+  equality for labels and nullable names. To modify one input list, use
+  [list state contracts](list_state.md). Arbitrary calls, indirect indices,
+  nested quantifiers and nonlinear products are outside this mode.
   Use the separate [sorting contracts](sorting.md) for supported in-place
   sorts. A loop directive opts the **whole** declaration into loop checking.
 
@@ -148,7 +149,7 @@ using integer inequalities and propositional implications. With
 obligations. Pur trusts external unsatisfiability answers.
 
 Run `dart analyze` separately. As in the [verification model](verification.md),
-Pur assumes well-typed code, ordinary Dart core types, total stable list and
-field reads, and pure equality that is an equivalence relation. It does
+Pur assumes well-typed code, ordinary Dart core types, ordinary list operations with no interference,
+stable final field reads, and pure equality that is an equivalence relation. It does
 not verify overrides, callers, allocation limits, JavaScript number
 semantics or arbitrary user-defined operators.

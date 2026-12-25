@@ -1,3 +1,16 @@
+## 0.15.0
+
+- Check changes to a single list parameter against its entry state with
+  `old(xs)`. Model indexed assignments, saved elements, `removeAt` and
+  `insert`, including argument evaluation and the length at insertion.
+- Prove `permutation(xs)` for all input lengths by tracking occurrences.
+  Use `originalIndex(xs[i])` to distinguish equal values or repeated references.
+- Check every continuing path of a mutating loop, including nested loops
+  and `continue`. Inspect `ContractReport.listProofs` in Dart, the CLI or
+  the builder for checked operations and growability assumptions.
+- See the [proof guide](doc/list_state.md), [list updates](example/list_state.dart)
+  and [two-pointer partition](example/partition.dart).
+
 ## 0.14.0
 
 - Verify your own `while` and counted `for` loops with `// @invariant`.

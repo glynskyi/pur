@@ -26,6 +26,16 @@ and `@ensures` within its expression subset. Read-only input lists must be
 stable. A reported abstract state may be unreachable. Review the invariant
 before treating it as a failing input.
 
+## List updates
+
+[In-place list contracts](list_state.md) opt a function into verification
+against a single entry snapshot. `old(xs)` reads the original input.
+`permutation(xs)` checks occurrence preservation on return and maintains
+the change in multiplicities across loop iterations. `originalIndex(xs[i])`
+tracks a copied occurrence independently of value equality. The verifier
+assumes ordinary writable Dart lists and sufficient capacity. `insert` and
+`removeAt` require growable lists. See `listProofs` in the report.
+
 ## Sorting
 
 [Sorting contracts](sorting.md) use occurrence labels and induction over
