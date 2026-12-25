@@ -1,3 +1,17 @@
+## 0.18.0
+
+- Check what a BLoC or a Result adapter does when a named await fails
+  several files away. Use `@on api.read -> emit(Failed(error))`,
+  `-> return Failed(error)` or `-> rethrow` alongside a local `@sequence`.
+  The existing typed `@on Type from call` rule remains available.
+- Follow `Future<T>` replies through a captured return or `return await`.
+  Support forwarding a field such as `event.id`. Reject dropped awaits,
+  nontransparent catches and changed error or stack arguments.
+- Inspect `failureProofs` in CLI and builder reports for the source, path to
+  the failure, skipped operations and handler. Try the
+  [catalog example](example/catalog/lib/inventory.dart) and read the
+  [scope and assumptions](doc/failures.md).
+
 ## 0.17.0
 
 - Check calls across libraries under one package's `lib/`. Verify imported

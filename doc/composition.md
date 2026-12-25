@@ -241,10 +241,12 @@ Use `--check-lock lib` on the full package to detect deleted contracts too.
 
 ### What the workflow check covers
 
-- Use straight-line `async` blocks returning `Future<void>`. Write one local
-  `@sequence` with arguments for every statement. Directly await linked
-  procedures. Use explicit required parameters, positional or named. Pass
-  simple references or a callback's `.call` tear-off across a link.
+- Use straight-line `async` blocks with explicit `Future<T>` return types.
+  Give each procedure one local `@sequence` with arguments for every
+  statement. Directly await linked calls. A value can cross a link through
+  `return await api.read(id)` or an eager final followed by `return reply`.
+  Use required positional or named parameters. Pass simple references,
+  one field such as `event.id` or a callback's `.call` tear-off.
 - A receiver can be a typed parameter or an explicitly typed final field,
   including a primary constructor field. A bound class must directly
   implement or extend the declared owner, with a matching method signature
@@ -258,7 +260,8 @@ Use `--check-lock lib` on the full package to detect deleted contracts too.
   expressions, getters, callbacks and external APIs may have effects of
   their own. Pur does not execute them or infer their semantics. Keep tests
   for failures, cancellation, scheduling, persistence and dependency injection.
-  Branches, loops and `try` blocks can use separate local checks.
+  Use [failure paths](failures.md) for a terminal try and catch or an
+  uncaught error. Branches and loops can use separate local checks.
 - Expansion requires at least one checked link. A missing intermediate
   contract can leave an operation as a leaf. Spell out the required
   downstream actions in the outer contract and inspect the links in CI.

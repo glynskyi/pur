@@ -8,6 +8,11 @@ The value checker uses symbolic execution to search for an input that breaks a
 rule. The workflow checks inspect the structure of your code. Both produce
 file and line diagnostics that can fail CI.
 
+A use case that catches an exception and returns an empty list can turn
+a failed request into an empty success screen. [Trace the failure](doc/failures.md)
+from its source through a repository and a use case to a BLoC or a Result
+adapter. Check that the original error reaches the intended handler.
+
 With [compositional verification](doc/composition.md), Pur checks the
 preconditions at a call and uses the helper's verified postconditions
 afterwards. A [queue example](example/checked_calls.dart) proves that a
@@ -113,6 +118,7 @@ the loop on separate `// @` lines.
 | A lock finishes before the underlying write | `@awaits lock.synchronized -> box.put` | Both the outer future and the inner await |
 | An error disappears in a mapper | `@ensures case Failure() => RetryView(reason)` | The switch arm forwards the failure reason |
 | A branch drops an await | `@awaits api.save, cache.put` | Every matching direct call site, including cleanup |
+| A use case swallows a failed read | [`@on api.fetch -> emit(Failed(error))`](doc/failures.md) | Direct awaits, propagation and the original error argument |
 | A timeout becomes an empty success | `@on TimeoutException from api.fetch -> return Failure` | Protected await and explicit exits of the typed handler |
 | Edits start running concurrently | `@transformer Edit sequential` | One direct `on<Edit>` registration with the named transformer |
 | An old request replaces a newer result | [`@ensures latest(Track, Poll)`](#which-request-wins) | Check direct BLoC emissions after each await, including errors and fallbacks |
@@ -619,6 +625,32 @@ a screen needs an exhaustive choice of states. An exception works well when
 an outer layer owns recovery. Make the policy for a specific failure explicit
 either way.
 
+In the [catalog example](example/catalog/lib/inventory.dart) two clients
+use the same repository. The BLoC protects the success and failure paths
+together.
+
+```dart
+/// @sequence try items = await _load.run(store) -> emit(Ready(items))
+/// @sequence expanded items = await _api.fetch(store) -> emit(Ready(items))
+/// @on _api.fetch -> emit(Failed(error))
+Future<void> refresh(int store, void Function(Inventory) emit) async {
+  try {
+    final products = await _load.run(store);
+    emit(Ready(products));
+  } catch (cause) {
+    emit(Failed(cause));
+  }
+}
+```
+
+The other client returns a sealed value. Its rule is
+`@on _api.fetch -> return Failed(error)`. If an intermediate layer
+catches the error and returns an empty list, both callers lose their proof.
+See [how failure paths work](doc/failures.md) for what the check assumes
+about external calls and dispatch.
+
+For a **local typed handler**, name the exception and call directly.
+
 ```dart
 /// @on TimeoutException from api.fetch -> return Failure
 Future<Result<List<String>>> asResult() async {
@@ -793,6 +825,7 @@ Running `flutter build` by itself does not invoke this checker.
 | [SMT solver](example/solver.dart) | Verify a line total and find an overcharged order |
 | [Workflows](example/workflows.dart) | Cache update, local deletion, optimistic save, cache-first stream |
 | [Offline reading list](example/cache.dart) | Key agreement, empty shelf, locked write and returning the stored article |
+| [Failure paths](example/catalog/lib/inventory.dart) | Propagation across files, preserving the original object, BLoC versus a sealed result |
 | [Repository errors](example/errors.dart) | Failure value, domain exception, rethrow, mapping a result to a view and retry route |
 | [BLoC](example/events.dart) | Ordered cart writes, search, parcel selection during a poll, balance refresh and recovery |
 

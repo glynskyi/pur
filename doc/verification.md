@@ -240,7 +240,7 @@ for the callback's future. Verify this assumption against the wrapper.
 
 **[`@sequence expanded`](composition.md#checking-a-workflow-across-files)**
 compares the expected calls with the checked local sequences of cooperating
-`Future<void>` procedures. Each link must be directly awaited. An interface
+`Future<T>` procedures. Each link must be directly awaited. An interface
 needs an explicit `@sequence from` binding. Inspect `sequenceProofs` for the
 assumed implementation and the call sites. Run a test with the actual
 dependency injection setup and delayed futures to check scheduling.
@@ -430,6 +430,15 @@ dispatch, prove library implementations or inspect arbitrary predicates
 such as time filters. Test the entire path with actual payloads as well.
 
 ### Error and event policies
+
+**[`@on call -> action`](failures.md)** checks a conditional failure path.
+Name a unique awaited leaf in the checked local or expanded sequence.
+Each intervening call must await the next and preserve the error. A
+terminal untyped catch can emit, return, throw, rethrow or perform
+explicit calls using `error` and `stack` for the two catch parameters.
+Inspect `failureProofs` for the source, bypassed calls and handler.
+The checker assumes failure of the named call and normal completion of
+earlier actions. It makes no prediction about how often either happens.
 
 **`@on Type from call -> action`** requires an async method with one outer
 `try` and no `finally`. The try block must satisfy the sequence `await call`.
