@@ -2,6 +2,14 @@
 example/cache.dart :: Library @ensures sameKey(saved, replace)
 example/cache.dart :: Library.pin @sequence fresh = await download(id) -> await replace(account, (rows) => rows.contains(fresh)) -> return fresh
 example/cache.dart :: Library.replace @awaits store.synchronized -> store.put
+example/catalog/lib/catalog.dart :: Catalog.products @sequence from LiveCatalog in 'live_catalog.dart'
+example/catalog/lib/inventory.dart :: InventoryBloc.refresh @on _api.fetch -> emit(Failed(error))
+example/catalog/lib/inventory.dart :: InventoryBloc.refresh @sequence expanded items = await _api.fetch(store) -> emit(Ready(items))
+example/catalog/lib/inventory.dart :: InventoryBloc.refresh @sequence try items = await _load.run(store) -> emit(Ready(items))
+example/catalog/lib/inventory.dart :: InventoryQuery.run @on _api.fetch -> return Failed(error)
+example/catalog/lib/inventory.dart :: InventoryQuery.run @sequence try items = await _load.run(store) -> return Ready(items)
+example/catalog/lib/live_catalog.dart :: LiveCatalog.products @sequence reply = await _api.fetch(id) -> return reply
+example/catalog/lib/load_products.dart :: LoadProducts.run @sequence return await _catalog.products(store)
 example/checked_calls.dart :: firstLate @ensures forall(0, result, (k) => xs[k] >= cutoff)
 example/checked_calls.dart :: firstLate @ensures result != -1 || forall(0, xs.length, (k) => xs[k] >= cutoff)
 example/checked_calls.dart :: firstLate @ensures result == -1 || (0 <= result && result < xs.length && xs[result] < cutoff)

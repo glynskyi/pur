@@ -10,13 +10,18 @@ final class ContractReport {
     Iterable<ListStateProof> listProofs = const [],
     Iterable<CallProof> callProofs = const [],
     Iterable<SequenceProof> sequenceProofs = const [],
+    Iterable<FailureProof> failureProofs = const [],
   }) : issues = List.unmodifiableOf(issues),
        contracts = List.unmodifiableOf(contracts),
        sortProofs = List.unmodifiableOf(sortProofs),
        loopProofs = List.unmodifiableOf(loopProofs),
        listProofs = List.unmodifiableOf(listProofs),
        callProofs = List.unmodifiableOf(callProofs),
-       sequenceProofs = List.unmodifiableOf(sequenceProofs);
+       sequenceProofs = List.unmodifiableOf(sequenceProofs),
+       failureProofs = List.unmodifiableOf(failureProofs);
+
+  /// Conditional traces for failures at named awaits.
+  final List<FailureProof> failureProofs;
 
   /// Successful expanded asynchronous workflows rooted in this file.
   final List<SequenceProof> sequenceProofs;
@@ -45,6 +50,67 @@ final class ContractReport {
 
   /// True if every clause passed. Check [clauses] to detect an empty input.
   bool get passed => issues.isEmpty;
+}
+
+/// What happens if a particular awaited operation fails.
+///
+/// [before] and [skipped] list the surrounding normal-path operations.
+/// [calls] is the path to this source, excluding sibling calls.
+final class FailureProof {
+  /// Stores a checked exceptional path and its dispatch assumptions.
+  FailureProof({
+    required this.declaration,
+    required this.source,
+    required this.sourceUri,
+    required this.sourceLine,
+    required this.outcome,
+    required this.handlerLine,
+    required Iterable<String> before,
+    required Iterable<String> skipped,
+    required Iterable<SequenceLink> calls,
+  }) : before = List.unmodifiableOf(before),
+       skipped = List.unmodifiableOf(skipped),
+       calls = List.unmodifiableOf(calls);
+
+  /// Declaration with the failure contract.
+  final String declaration;
+
+  /// Unique awaited operation selected by the contract.
+  final String source;
+
+  /// File containing the selected await.
+  final String sourceUri;
+
+  /// One-based line number of the operation.
+  final int sourceLine;
+
+  /// Checked handler actions, or `rethrow` for propagation.
+  final String outcome;
+
+  /// One-based catch line in the root file, absent for implicit propagation.
+  final int? handlerLine;
+
+  /// Earlier normal-path calls, in order.
+  final List<String> before;
+
+  /// Normal-path calls bypassed by this error.
+  final List<String> skipped;
+
+  /// Checked calls leading to the source.
+  final List<SequenceLink> calls;
+
+  /// Encodes the conditional trace in a JSON report.
+  Map<String, Object> toJson() => {
+    'declaration': declaration,
+    'source': source,
+    'sourceUri': sourceUri,
+    'sourceLine': sourceLine,
+    'outcome': outcome,
+    'handlerLine': ?handlerLine,
+    'before': before,
+    'skipped': skipped,
+    'calls': calls.map((c) => c.toJson()).toList(),
+  };
 }
 
 /// A verified expansion of direct, awaited workflow calls.

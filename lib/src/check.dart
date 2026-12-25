@@ -83,6 +83,7 @@ PreparedChecks prepareChecks(
   final lists = <ListStateProof>[];
   final calls = <CallProof>[];
   final sequences = <SequenceProof>[];
+  final failures = <FailureProof>[];
   if (count == 0) return empty();
   if (parsed.errors.isNotEmpty) {
     for (final error in parsed.errors) {
@@ -101,6 +102,7 @@ PreparedChecks prepareChecks(
         lists,
         calls,
         sequences,
+        failures,
         LoopProgram(ProofSources(parsed, path, source, imports), modular),
       ),
     );
@@ -132,6 +134,7 @@ PreparedChecks prepareChecks(
       listProofs: lists,
       callProofs: calls,
       sequenceProofs: sequences,
+      failureProofs: failures,
     );
   });
 }
@@ -147,6 +150,7 @@ final class _Checker(
   final List<ListStateProof> lists,
   final List<CallProof> calls,
   final List<SequenceProof> sequences,
+  final List<FailureProof> failures,
   final LoopProgram program,
 ) extends RecursiveAstVisitor<void> {
   Iterable<Clause> _rules(AnnotatedNode node, String name) sync* {
@@ -307,6 +311,8 @@ final class _Checker(
                 sequences.add(checkExpanded(node, clause, program.sources));
               case 'sequence':
                 Sequence(name, clause).check(body);
+              case 'on' when isFailureRule(clause):
+                failures.add(checkFailure(node, clause, program.sources));
               case 'on':
                 ErrorPolicy(name, clause).check(body);
             }

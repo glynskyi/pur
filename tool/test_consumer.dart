@@ -578,6 +578,58 @@ int total(int a,int b)=>a*b;
     await run(build);
     requireChain(evidence.readAsStringSync());
     stdout.writeln('Transitive edits invalidated the CLI and the build.');
+
+    // Catching an error and returning an empty list in a use case can
+    // change the BLoC outcome without touching its own source file.
+    for (final name in [
+      'inventory',
+      'load_products',
+      'catalog',
+      'live_catalog',
+    ]) {
+      File('example/catalog/lib/$name.dart')
+          .copySync('${root.path}/lib/$name.dart');
+    }
+    void requireFailures(String json) {
+      if (jsonDecode(json) case {
+        'failureProofs': [
+          {
+            'outcome': 'emit(Failed(error))',
+            'calls': [_, {'via': 'Catalog.products'}],
+            'skipped': ['emit'],
+          },
+          {'outcome': 'return Failed(error)'},
+        ],
+      }) {
+        return;
+      }
+      throw StateError('Expected a checked failure trace for each caller.');
+    }
+
+    const inventory = 'lib/inventory.dart';
+    final inventoryReport = File(
+      '${root.path}/.dart_tool/build/generated/contracts_consumer/lib/inventory.pur.json',
+    );
+    requireFailures(await run([...cli, '--json', inventory]));
+    await run(build);
+    requireFailures(inventoryReport.readAsStringSync());
+    final useCase = File('${root.path}/lib/load_products.dart');
+    final forwarding = useCase.readAsStringSync();
+    useCase.writeAsStringSync(
+      forwarding
+          .replaceFirst('@sequence return', '@sequence try return')
+          .replaceFirst(
+            'return await _catalog.products(store);',
+            'try { return await _catalog.products(store); } catch (_) { return []; }',
+          ),
+    );
+    await run([...cli, 'lib/load_products.dart']);
+    await run([...cli, inventory], failure: 'intercepted_error');
+    await run(build, failure: 'intercepted_error');
+    useCase.writeAsStringSync(forwarding);
+    await run(build);
+    requireFailures(inventoryReport.readAsStringSync());
+    stdout.writeln('Both callers rejected a swallowed error and recovered.');
   } finally {
     root.deleteSync(recursive: true);
   }

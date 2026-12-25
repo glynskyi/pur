@@ -6,6 +6,7 @@ part of 'sequence.dart';
 typedef _Procedure = ({
   AnnotatedNode node,
   String name,
+  String result,
   FormalParameterList parameters,
   FunctionBody body,
 });
@@ -32,7 +33,11 @@ _Procedure _procedure(AnnotatedNode node) {
       (name.lexeme, returnType, parameters, body),
     _ => unsupported(node.offset, 'Expected a procedure.'),
   };
-  if (type?.toSource() != 'Future<void>' ||
+  if (type is! NamedType ||
+      type.name.lexeme != 'Future' ||
+      type.importPrefix != null ||
+      type.question != null ||
+      type.typeArguments?.arguments.length != 1 ||
       parameters == null ||
       parameters.parameters.any(
         (p) =>
@@ -43,12 +48,13 @@ _Procedure _procedure(AnnotatedNode node) {
       )) {
     unsupported(
       node.offset,
-      'Use Future<void> with explicit, required parameters for expanded sequences.',
+      'Use Future<T> with explicit, required parameters for expanded sequences.',
     );
   }
   return (
     node: node,
     name: '${declarationScope(node)}$id',
+    result: type.typeArguments!.arguments.single.toSource(),
     parameters: parameters,
     body: body,
   );
@@ -120,10 +126,13 @@ MethodDeclaration _implementation(
   if (target == null || target.body is EmptyFunctionBody) {
     invalid('Missing concrete method on $name.');
   }
-  final declared = _procedure(method).parameters.parameters;
+  final signature = _procedure(method);
+  final declared = signature.parameters.parameters;
   try {
-    final actual = _procedure(target).parameters.parameters;
-    if (declared.length != actual.length ||
+    final concrete = _procedure(target);
+    final actual = concrete.parameters.parameters;
+    if (signature.result != concrete.result ||
+        declared.length != actual.length ||
         declared.indexed.any((pair) {
           final (i, p) = pair;
           final a = actual[i];
@@ -153,7 +162,7 @@ void checkBinding(AnnotatedNode node, Clause clause, ProofSources files) {
   }
   final target = _implementation(node, clause, files);
   try {
-    _Expansion(files).visit(_procedure(target), {});
+    _Expansion(files).visit(_procedure(target), {}, forwarding: true);
   } on Problem catch (error) {
     _dependency(files, target, clause.offset, error);
   }
@@ -207,12 +216,16 @@ final class _Scope(
     final text =
         '${step.awaited ? "await " : ""}${term(expr, at, endpoint: true)}';
     if (label == null) return text;
+    final slot = '#${next++}';
+    capture(label, slot, at);
+    return '$slot = $text';
+  }
+
+  void capture(String label, String slot, int at) {
     if (names.containsKey(label)) {
       unsupported(at, 'Use a fresh name for each captured result.');
     }
-    final slot = '#${next++}';
     names[label] = slot;
-    return '$slot = $text';
   }
 
   String term(Expression raw, int at, {bool endpoint = false}) {
@@ -274,7 +287,7 @@ final class _Scope(
           !(arg is SimpleIdentifier && arg.name != '_' ||
               arg is PrefixedIdentifier &&
                   arg.prefix.name != '_' &&
-                  arg.identifier.name == 'call')) {
+                  arg.identifier.name != '_')) {
         unsupported(
           at,
           'Forward explicit named or positional references to ${callee.name}.',
@@ -301,7 +314,16 @@ final class _Expansion(
   final events = <String>[];
   int slots = 0;
 
-  void visit(_Procedure proc, Map<String, String> args) {
+  final route = <SequenceLink>[];
+  final operations = <_Operation>[];
+
+  // A non-void callee returns the slot of an actual awaited operation.
+  // Never synthesize a value from the written return type.
+  String? visit(
+    _Procedure proc,
+    Map<String, String> args, {
+    bool forwarding = false,
+  }) {
     final node = proc.node;
     if (!active.add(node)) {
       throw Problem(
@@ -323,7 +345,6 @@ final class _Expansion(
     final body = proc.body;
     if (local == null ||
         expanded.length > 1 ||
-        local.text.startsWith('try ') ||
         body is! BlockFunctionBody ||
         !body.isAsynchronous ||
         body.isGenerator) {
@@ -334,7 +355,11 @@ final class _Expansion(
     }
     final sequence = Sequence(proc.name, local);
     sequence.check(body);
-    final statements = body.block.statements;
+    final statements = _normalStatements(
+      body,
+      sequence,
+      forwarding: forwarding,
+    );
     if (statements.length != sequence.steps.length) {
       unsupported(
         body.offset,
@@ -349,13 +374,34 @@ final class _Expansion(
     final scope = _Scope({...inputs}, slots, nested: active.length > 1);
     final start = events.length, prior = calls.length, firstSlot = slots;
     final locals = scope.locals;
+    String? result;
     for (final (i, step) in sequence.steps.indexed) {
       final stmt = statements[i];
+      if (step.returned != (stmt is ReturnStatement) ||
+          step.returned &&
+              (proc.result == 'void' || i != sequence.steps.length - 1)) {
+        unsupported(
+          stmt.offset,
+          'Match the final return explicitly in the sequence.',
+        );
+      }
+      if (step.valueLabel case final label?) {
+        // Sequence.check has established identity with the original local.
+        result = scope.names[label];
+        if (!step.returned || result == null || !result.startsWith('#')) {
+          unsupported(
+            stmt.offset,
+            'Return a result captured in this sequence.',
+          );
+        }
+        continue;
+      }
       final pattern = step.pattern;
-      if (pattern is! MethodInvocation || step.returned) {
+      if (pattern is! MethodInvocation) {
         unsupported(local.offset, 'Give each sequence step its arguments.');
       }
       final expression = switch (stmt) {
+        ReturnStatement(:final expression) => expression,
         ExpressionStatement(:final expression) when step.capture == null =>
           expression,
         VariableDeclarationStatement(:final variables)
@@ -388,11 +434,42 @@ final class _Expansion(
       final target = _resolveCall(proc, actual);
       if (target == null) {
         scope.next = slots;
-        events.add(scope.event(step, local.offset));
+        final targetName = pattern.realTarget?.toSource();
+        if (targetName != null && !_identifier.hasMatch(targetName)) {
+          unsupported(actual.offset, 'Use a direct operation receiver.');
+        }
+        final name = scope
+            .term(pattern, local.offset, endpoint: true)
+            .split('(')
+            .first;
+        operations.add((
+          name: name,
+          invocation: actual,
+          awaited: step.awaited,
+          route: List<SequenceLink>.of(route),
+        ));
+        if (step.returned && !step.awaited) {
+          if (forwarding || expanded.isNotEmpty) {
+            unsupported(
+              stmt.offset,
+              'Forward an awaited value without wrapping it.',
+            );
+          }
+          // A root may map a successful reply to a Result variant.
+          result = '#return';
+        } else if (step.returned) {
+          final slot = '#${scope.next++}';
+          events.add(
+            '$slot = await ${scope.term(pattern, local.offset, endpoint: true)}',
+          );
+          result = slot;
+        } else {
+          events.add(scope.event(step, local.offset));
+        }
         slots = scope.next;
         continue;
       }
-      if (!step.awaited || step.capture != null) {
+      if (!step.awaited) {
         throw Problem(
           actual.offset,
           'sequence_failed',
@@ -417,10 +494,36 @@ final class _Expansion(
             via: via,
           ),
         );
-        visit(child, bindings);
+        route.add(calls.last);
+        final returned = visit(child, bindings, forwarding: true);
+        route.removeLast();
+        if (step.returned || step.capture != null) {
+          if (returned == null) {
+            unsupported(
+              callee.offset,
+              'Expected a forwarded value from ${child.name}.',
+            );
+          }
+          if (step.returned) {
+            result = returned;
+          } else {
+            scope.capture(step.capture!, returned, stmt.offset);
+          }
+        } else if (returned != null) {
+          unsupported(
+            callee.offset,
+            'Use the returned value of ${child.name}.',
+          );
+        }
       } on Problem catch (error) {
         _dependency(files, callee, actual.offset, error);
       }
+    }
+    if (proc.result != 'void' && result == null) {
+      unsupported(
+        node.offset,
+        'Account for the returned value of ${proc.name}.',
+      );
     }
     if (expanded case [final spec]) {
       if (active.length > 1 && independent.add(node)) {
@@ -453,6 +556,7 @@ final class _Expansion(
       }
     }
     active.remove(node);
+    return result;
   }
 
   (AnnotatedNode, String?)? _resolveCall(

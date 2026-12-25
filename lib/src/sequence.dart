@@ -8,7 +8,7 @@ import 'invocations.dart';
 import 'report.dart';
 
 part 'expanded.dart';
-
+part 'failure.dart';
 part 'flow.dart';
 part 'membership.dart';
 part 'mapping.dart';
