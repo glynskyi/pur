@@ -431,6 +431,12 @@ such as time filters. Test the entire path with actual payloads as well.
 
 ### Error and event policies
 
+**[`@success Saved from api.save when reply.accepted`](success.md)** checks
+the necessary response conditions for a direct emit or return. A named
+`via Extension.getter` selects a checked validation body. See `successProofs`
+for the source, route, guards and publication. See `issues[].reply` for a
+symbolic response that can slip through the checks.
+
 **[`@on call -> action`](failures.md)** checks a conditional failure path.
 Name a unique awaited leaf in the checked local or expanded sequence.
 Each intervening call must await the next and preserve the error. A

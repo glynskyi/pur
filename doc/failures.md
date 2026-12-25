@@ -9,6 +9,9 @@ Pur checks one conditional claim at a time. Assume the named operation
 throws or completes with an error. Which normal calls are skipped? Does
 the original object reach the expected handler?
 
+For a normally completed request with a negative answer or a partial
+payload, add a [success condition](success.md) on the same operation.
+
 ## Run the example
 
 From a checkout of Pur, run

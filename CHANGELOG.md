@@ -1,3 +1,16 @@
+## 0.19.0
+
+- Check which replies can lead to success in an async handler or Result
+  adapter with `@success Saved from api.save when reply.accepted`. Verify
+  throw guards, null checks, integer ranges and an explicitly selected
+  extension getter across files. The built-in checker, Z3 and cvc5 use
+  the same proof obligations.
+- Inspect `successProofs` in the CLI, builder and Dart API. An insufficient
+  guard can produce a symbolic `reply` on a `success_unproved` issue.
+- Follow input arguments through nested request constructors. Try the
+  [confirmed write example](example/confirmation/lib/workflow.dart) and
+  [replay guide](doc/success.md).
+
 ## 0.18.0
 
 - Check what a BLoC or a Result adapter does when a named await fails

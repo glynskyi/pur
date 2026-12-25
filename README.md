@@ -5,8 +5,13 @@ or a missing group in a report. Write a rule next to a Dart declaration and chec
 `build_runner`. Your app needs no imports, generated Dart files or runtime checks.
 
 The value checker uses symbolic execution to search for an input that breaks a
-rule. The workflow checks inspect the structure of your code. Both produce
-file and line diagnostics that can fail CI.
+rule. Workflow checks follow Dart calls and can prove predicates on their
+replies. Both produce file and line diagnostics that can fail CI.
+
+An API can complete normally with `accepted: false`. Use
+[`@success Saved from api.save when reply.accepted`](doc/success.md)
+to check that the BLoC or Result adapter requires an affirmative reply.
+Pur can show the response fields that still allow a false success.
 
 A use case that catches an exception and returns an empty list can turn
 a failed request into an empty success screen. [Trace the failure](doc/failures.md)
@@ -119,6 +124,7 @@ the loop on separate `// @` lines.
 | An error disappears in a mapper | `@ensures case Failure() => RetryView(reason)` | The switch arm forwards the failure reason |
 | A branch drops an await | `@awaits api.save, cache.put` | Every matching direct call site, including cleanup |
 | A use case swallows a failed read | [`@on api.fetch -> emit(Failed(error))`](doc/failures.md) | Direct awaits, propagation and the original error argument |
+| A declined write shows “Saved” | [`@success Saved from api.save when reply.accepted`](doc/success.md) | A guard on the actual awaited reply before success |
 | A timeout becomes an empty success | `@on TimeoutException from api.fetch -> return Failure` | Protected await and explicit exits of the typed handler |
 | Edits start running concurrently | `@transformer Edit sequential` | One direct `on<Edit>` registration with the named transformer |
 | An old request replaces a newer result | [`@ensures latest(Track, Poll)`](#which-request-wins) | Check direct BLoC emissions after each await, including errors and fallbacks |
@@ -618,6 +624,31 @@ When a step is optional, use `/// @awaits cache.put`. Each named call must
 appear at least once and be awaited directly wherever it occurs. Skipping the
 write on some paths is allowed. The rule leaves the order open.
 
+### Can a declined write still show “Saved”?
+
+A server can send both a payload and an error. It can also reject a write
+without throwing. State which fields must hold for the UI to report success.
+
+```dart
+/// @sequence await api.save(id) -> emit(Saved(id))
+/// @success Saved from api.save when !reply.hasError && reply.accepted
+Future<void> save(int id, void Function(Outcome) emit) async {
+  final response = await api.save(id);
+  if (response.hasError || !response.accepted) throw StateError('Declined');
+  emit(Saved(id));
+}
+```
+
+Remove `|| !response.accepted` and the sequence still passes. The success
+rule reports `success_unproved` with a possible reply. `reply` always denotes
+the value of the selected await, regardless of its Dart variable name.
+Use `@on` separately to specify the handling of an exception.
+
+The [five-file example](example/confirmation/lib/workflow.dart) follows the
+same write through a use case, a repository and a checked extension getter.
+It covers a BLoC-style emitter and a sealed result. Read the
+[proof boundary and replay guide](doc/success.md) before choosing a rule.
+
 ### Result or exceptions?
 
 Choose based on what the caller needs to do. A sealed result works well when
@@ -786,8 +817,9 @@ dart test
 The CLI defaults to `lib/`. Pass files or directories to change the scope.
 `--require-contracts` fails an empty scan. `--json` emits a single report with
 `files`, `clauses`, `solver`, `queries`, `passed` and `issues`. Successful checks
-can include `sortProofs`, `loopProofs`, `listProofs` and `callProofs`. Issues can include
-a structured `counterexample`. With `--generate-regressions`, check
+can include `sortProofs`, `loopProofs`, `listProofs`, `callProofs`, `sequenceProofs`,
+`failureProofs` and `successProofs`. Issues can include a concrete
+`counterexample` or a symbolic `reply`. With `--generate-regressions`, check
 `regressions` and `skippedRegressions` too. Exit status 0 means success, 1 means
 a failed check, 64 means invalid options and 66 means an input error.
 
@@ -826,6 +858,7 @@ Running `flutter build` by itself does not invoke this checker.
 | [Workflows](example/workflows.dart) | Cache update, local deletion, optimistic save, cache-first stream |
 | [Offline reading list](example/cache.dart) | Key agreement, empty shelf, locked write and returning the stored article |
 | [Failure paths](example/catalog/lib/inventory.dart) | Propagation across files, preserving the original object, BLoC versus a sealed result |
+| [Confirmed writes](example/confirmation/lib/workflow.dart) | A rejected write, missing payload, partial error and a successful receipt |
 | [Repository errors](example/errors.dart) | Failure value, domain exception, rethrow, mapping a result to a view and retry route |
 | [BLoC](example/events.dart) | Ordered cart writes, search, parcel selection during a poll, balance refresh and recovery |
 
