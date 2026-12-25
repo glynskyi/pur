@@ -84,6 +84,8 @@ final class _ContractBuilder(
           if (report.loopProofs.isNotEmpty) 'loopProofs': report.loopProofs,
           if (report.failureProofs.isNotEmpty)
             'failureProofs': report.failureProofs,
+          if (report.successProofs.isNotEmpty)
+            'successProofs': report.successProofs,
           if (report.sequenceProofs.isNotEmpty)
             'sequenceProofs': report.sequenceProofs,
           if (report.callProofs.isNotEmpty) 'callProofs': report.callProofs,

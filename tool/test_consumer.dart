@@ -630,6 +630,56 @@ int total(int a,int b)=>a*b;
     await run(build);
     requireFailures(inventoryReport.readAsStringSync());
     stdout.writeln('Both callers rejected a swallowed error and recovered.');
+
+    // The extension itself carries no annotation. Its body still needs to
+    // invalidate both callers through the repository and use case.
+    final confirmation = Directory('${root.path}/lib/confirmation')
+      ..createSync();
+    for (final name in ['workflow', 'submit', 'repository', 'response']) {
+      File('example/confirmation/lib/$name.dart')
+          .copySync('${confirmation.path}/$name.dart');
+    }
+    void requireSuccesses(String json) {
+      if (jsonDecode(json) case {
+        'successProofs': [
+          {
+            'outcome': 'emit Saved',
+            'via': 'CheckedResponse.checked',
+            'checks': [
+              {'uri': 'package:contracts_consumer/confirmation/response.dart'},
+              _,
+              _,
+            ],
+            'calls': [_, {'via': 'Repository.save'}],
+          },
+          {'outcome': 'return Saved'},
+        ],
+      }) {
+        return;
+      }
+      throw StateError('Expected reply checks for both adapters.');
+    }
+
+    const workflow = 'lib/confirmation/workflow.dart';
+    final confirmationReport = File(
+      '${root.path}/.dart_tool/build/generated/contracts_consumer/lib/confirmation/workflow.pur.json',
+    );
+    requireSuccesses(await run([...cli, '--json', workflow]));
+    await run(build);
+    requireSuccesses(confirmationReport.readAsStringSync());
+    final getter = File('${confirmation.path}/response.dart');
+    final withCheck = getter.readAsStringSync();
+    getter.writeAsStringSync(
+      withCheck.replaceFirst('if (error != null) throw error!;', ''),
+    );
+    await run([...cli, workflow], failure: 'success_unproved');
+    await run(build, failure: 'success_unproved');
+    getter.writeAsStringSync(withCheck);
+    await run(build);
+    requireSuccesses(confirmationReport.readAsStringSync());
+    stdout.writeln(
+      'A getter edit invalidated both success proofs and recovered.',
+    );
   } finally {
     root.deleteSync(recursive: true);
   }

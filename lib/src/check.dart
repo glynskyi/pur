@@ -71,6 +71,7 @@ PreparedChecks prepareChecks(
         code: error.code,
         message: error.message,
         counterexample: error.counterexample,
+        reply: error.reply,
       ),
     );
   }
@@ -84,6 +85,7 @@ PreparedChecks prepareChecks(
   final calls = <CallProof>[];
   final sequences = <SequenceProof>[];
   final failures = <FailureProof>[];
+  final successes = <SuccessProof>[];
   if (count == 0) return empty();
   if (parsed.errors.isNotEmpty) {
     for (final error in parsed.errors) {
@@ -103,6 +105,7 @@ PreparedChecks prepareChecks(
         calls,
         sequences,
         failures,
+        successes,
         LoopProgram(ProofSources(parsed, path, source, imports), modular),
       ),
     );
@@ -135,6 +138,7 @@ PreparedChecks prepareChecks(
       callProofs: calls,
       sequenceProofs: sequences,
       failureProofs: failures,
+      successProofs: successes,
     );
   });
 }
@@ -151,6 +155,7 @@ final class _Checker(
   final List<CallProof> calls,
   final List<SequenceProof> sequences,
   final List<FailureProof> failures,
+  final List<SuccessProof> successes,
   final LoopProgram program,
 ) extends RecursiveAstVisitor<void> {
   Iterable<Clause> _rules(AnnotatedNode node, String name) sync* {
@@ -298,6 +303,24 @@ final class _Checker(
           }
         case 'emits':
           emissions.add(clause);
+        case 'success':
+          proofs.add((decisions) {
+            try {
+              successes.add(
+                checkSuccess(node, clause, program.sources, decisions),
+              );
+            } on Problem catch (error) {
+              report(error);
+            } on Inconclusive catch (error) {
+              report(
+                Problem(
+                  clause.offset,
+                  'inconclusive',
+                  '$name: ${error.reason}',
+                ),
+              );
+            }
+          });
         case 'requires' || 'ensures' || 'unique' || 'increasing':
           values.add(clause);
         case 'sequence' || 'on' || 'awaits':

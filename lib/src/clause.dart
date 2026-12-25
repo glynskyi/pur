@@ -15,13 +15,14 @@ final class const Problem(
   final String code,
   final String message, [
   final Counterexample? counterexample,
+  final Map<String, String>? reply,
 ]) implements Exception;
 
 Never unsupported(int offset, String message) =>
     throw Problem(offset, 'unsupported', message);
 
 final contractMarker = RegExp(
-  r'//[/]?[ \t]*@(contract|requires?|ensures?|sequence|on|transformer|unique|increasing|invariants?|decreases?|awaits?|emits?)\b',
+  r'//[/]?[ \t]*@(contract|requires?|ensures?|sequence|success|on|transformer|unique|increasing|invariants?|decreases?|awaits?|emits?)\b',
 );
 final _old = RegExp(r'^(\S+)\s*(.*)$');
 
@@ -99,6 +100,7 @@ Iterable<Clause> headerClauses(
     if (current == null) continue;
     var clause = current;
     if (clause.kind == 'sequence' ||
+        clause.kind == 'success' ||
         (clause.kind == 'ensures' &&
             (clause.text.contains('.where(') ||
                 clause.text.contains('[') ||
@@ -113,6 +115,8 @@ Iterable<Clause> headerClauses(
         if (line.isEmpty ||
             line.startsWith('@') ||
             (!(clause.kind == 'sequence' && line.startsWith('->')) &&
+                !(clause.kind == 'success' &&
+                    (line.startsWith('via ') || line.startsWith('when '))) &&
                 !clause.text.endsWith('&&') &&
                 !clause.text.endsWith('=>') &&
                 !clause.text.endsWith('(') &&

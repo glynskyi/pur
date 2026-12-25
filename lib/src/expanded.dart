@@ -237,8 +237,16 @@ final class _Scope(
     }
     if (e is MethodInvocation) {
       final receiver = e.target;
+      // An unqualified constructor in an options object is a call name.
+      // Its arguments still have to resolve in this frame, including
+      // arguments nested several constructors deep.
       final target = receiver == null
-          ? id(e.methodName.name, at, endpoint: endpoint)
+          ? id(
+              e.methodName.name,
+              at,
+              endpoint:
+                  endpoint || _constructorName.hasMatch(e.methodName.name),
+            )
           : '${term(receiver, at, endpoint: endpoint)}.${e.methodName.name}';
       if (target.startsWith('#')) {
         unsupported(at, 'Pass captured results as call arguments.');
@@ -316,6 +324,10 @@ final class _Expansion(
 
   final route = <SequenceLink>[];
   final operations = <_Operation>[];
+  // Captured/forwarded values refer back to a particular invocation, even
+  // if another invocation has the same spelling or the same local name.
+  final origins = <String, int>{};
+  final validations = <_Validation>[];
 
   // A non-void callee returns the slot of an actual awaited operation.
   // Never synthesize a value from the written return type.
@@ -360,12 +372,6 @@ final class _Expansion(
       sequence,
       forwarding: forwarding,
     );
-    if (statements.length != sequence.steps.length) {
-      unsupported(
-        body.offset,
-        '${proc.name}: account for every statement in the local sequence.',
-      );
-    }
     final inputs = {
       for (final p in proc.parameters.parameters)
         p.name!.lexeme: p.name!.lexeme,
@@ -374,9 +380,30 @@ final class _Expansion(
     final scope = _Scope({...inputs}, slots, nested: active.length > 1);
     final start = events.length, prior = calls.length, firstSlot = slots;
     final locals = scope.locals;
+    final frame = _ReplyFrame();
+    Never unaccounted() => unsupported(
+      body.offset,
+      '${proc.name}: account for every statement in the local sequence.',
+    );
     String? result;
-    for (final (i, step) in sequence.steps.indexed) {
-      final stmt = statements[i];
+    var cursor = 0;
+    for (final stmt in statements) {
+      if (frame.accepts(stmt)) {
+        validations.add((
+          statement: stmt,
+          before: operations.length,
+          frame: frame,
+        ));
+        if (stmt is VariableDeclarationStatement) {
+          final name = stmt.variables.variables.single.name.lexeme;
+          if (scope.names.containsKey(name) || !locals.add(name)) {
+            unsupported(stmt.offset, 'Use distinct result names.');
+          }
+        }
+        continue;
+      }
+      if (cursor >= sequence.steps.length) unaccounted();
+      final i = cursor++, step = sequence.steps[i];
       if (step.returned != (stmt is ReturnStatement) ||
           step.returned &&
               (proc.result == 'void' || i != sequence.steps.length - 1)) {
@@ -405,7 +432,9 @@ final class _Expansion(
         ExpressionStatement(:final expression) when step.capture == null =>
           expression,
         VariableDeclarationStatement(:final variables)
-            when step.capture != null && variables.variables.length == 1 =>
+            when variables.variables.length == 1 &&
+                _immutable(variables.variables.single) &&
+                (step.capture != null || step.awaited) =>
           variables.variables.single.initializer,
         _ => null,
       };
@@ -425,9 +454,12 @@ final class _Expansion(
           locals.contains(step.target.split('.').first)) {
         unsupported(stmt.offset, 'Expected a direct call to ${step.target}.');
       }
-      if (stmt is VariableDeclarationStatement) {
-        final name = stmt.variables.variables.single.name.lexeme;
-        if (scope.names.containsKey(name) || !locals.add(name)) {
+      final variable = stmt is VariableDeclarationStatement
+          ? stmt.variables.variables.single
+          : null;
+      if (variable != null) {
+        final name = variable.name.lexeme;
+        if (name == '_' || scope.names.containsKey(name) || !locals.add(name)) {
           unsupported(stmt.offset, 'Use distinct result names.');
         }
       }
@@ -442,6 +474,7 @@ final class _Expansion(
             .term(pattern, local.offset, endpoint: true)
             .split('(')
             .first;
+        final index = operations.length;
         operations.add((
           name: name,
           invocation: actual,
@@ -463,8 +496,15 @@ final class _Expansion(
             '$slot = await ${scope.term(pattern, local.offset, endpoint: true)}',
           );
           result = slot;
+          origins[slot] = index;
         } else {
           events.add(scope.event(step, local.offset));
+          if (variable != null && step.awaited) {
+            frame.replies[variable] = index;
+            if (step.capture case final label?) {
+              origins[scope.names[label]!] = index;
+            }
+          }
         }
         slots = scope.next;
         continue;
@@ -497,7 +537,7 @@ final class _Expansion(
         route.add(calls.last);
         final returned = visit(child, bindings, forwarding: true);
         route.removeLast();
-        if (step.returned || step.capture != null) {
+        if (step.returned || variable != null) {
           if (returned == null) {
             unsupported(
               callee.offset,
@@ -507,7 +547,12 @@ final class _Expansion(
           if (step.returned) {
             result = returned;
           } else {
-            scope.capture(step.capture!, returned, stmt.offset);
+            if (origins[returned] case final index?) {
+              frame.replies[variable!] = index;
+            }
+            if (step.capture case final label?) {
+              scope.capture(label, returned, stmt.offset);
+            }
           }
         } else if (returned != null) {
           unsupported(
@@ -519,6 +564,7 @@ final class _Expansion(
         _dependency(files, callee, actual.offset, error);
       }
     }
+    if (cursor != sequence.steps.length) unaccounted();
     if (proc.result != 'void' && result == null) {
       unsupported(
         node.offset,

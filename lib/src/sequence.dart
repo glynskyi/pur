@@ -3,8 +3,11 @@ import 'package:analyzer/dart/ast/visitor.dart';
 
 import 'case_rule.dart';
 import 'clause.dart';
+import 'decisions.dart';
 import 'imports.dart';
+import 'invariants/logic.dart' as logic;
 import 'invocations.dart';
+import 'linear.dart';
 import 'report.dart';
 
 part 'expanded.dart';
@@ -13,6 +16,8 @@ part 'flow.dart';
 part 'membership.dart';
 part 'mapping.dart';
 part 'storage.dart';
+part 'success.dart';
+part 'reply.dart';
 
 final _step = RegExp(r'^(?:await )?[a-zA-Z_$][\w$]*(?:\.[a-zA-Z_$][\w$]*)*$');
 

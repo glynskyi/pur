@@ -108,6 +108,7 @@ Future<void> main(List<String> args) async {
     final loops = <Map<String, Object>>[];
     final sequences = <Map<String, Object>>[];
     final failures = <Map<String, Object>>[];
+    final successes = <Map<String, Object>>[];
     final calls = <Map<String, Object>>[];
     final lists = <Map<String, Object>>[];
     verifier = await PurVerifier.start(
@@ -128,6 +129,9 @@ Future<void> main(List<String> args) async {
       issues.addAll(report.issues);
       failures.addAll(
         report.failureProofs.map((s) => {'path': file, ...s.toJson()}),
+      );
+      successes.addAll(
+        report.successProofs.map((s) => {'path': file, ...s.toJson()}),
       );
       sequences.addAll(
         report.sequenceProofs.map((s) => {'path': file, ...s.toJson()}),
@@ -162,6 +166,7 @@ Future<void> main(List<String> args) async {
           if (loops.isNotEmpty) 'loopProofs': loops,
           if (sequences.isNotEmpty) 'sequenceProofs': sequences,
           if (failures.isNotEmpty) 'failureProofs': failures,
+          if (successes.isNotEmpty) 'successProofs': successes,
           if (calls.isNotEmpty) 'callProofs': calls,
           if (lists.isNotEmpty) 'listProofs': lists,
           if (writer != null) ...{

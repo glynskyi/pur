@@ -10,6 +10,7 @@ import '../example/solver.dart' as orders;
 import 'bucket_fixture.dart' as bucket_cases;
 import 'call_count_test.dart' as counts show forwarded, worker, brokenWorker;
 import 'induction_test.dart' as induction show tally, total, maximum;
+import 'success_test.dart' as success show guarded, guard;
 
 const _debit = '''
 /// @requires amount >= 0 && amount <= credit
@@ -119,6 +120,20 @@ done
         });
         tearDown(() async {
           await session.close();
+        });
+        test('checks success reachability and a negative reply', () async {
+          final ok = await session.check(success.guarded);
+          expect(ok.issues, isEmpty);
+          expect(ok.successProofs.single.outcome, 'emit Saved');
+          expect(session.queries, greaterThanOrEqualTo(2));
+          final bad = await session.check(
+            success.guarded.replaceFirst(
+              success.guard,
+              'if (r.hasError) throw Error();',
+            ),
+          );
+          expect(bad.issues.single.code, 'success_unproved');
+          expect(bad.successProofs, isEmpty);
         });
         test(
           'checks callback multiplicity across one imported helper',

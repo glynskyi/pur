@@ -46,6 +46,15 @@ example/composition.dart :: debit @ensures result == credit - amount
 example/composition.dart :: debit @requires amount >= 0 && amount <= credit
 example/composition.dart :: purchase @ensures result == (price > credit ? credit : credit - price)
 example/composition.dart :: purchase @requires credit >= 0 && price >= 0
+example/confirmation/lib/repository.dart :: RemoteRepository.save @sequence await _api.send(id)
+example/confirmation/lib/repository.dart :: Repository.save @sequence from RemoteRepository in 'repository.dart'
+example/confirmation/lib/submit.dart :: Submit.run @sequence await _repo.save(id)
+example/confirmation/lib/workflow.dart :: SaveAsResult.run @on _api.send -> return Failed(error)
+example/confirmation/lib/workflow.dart :: SaveAsResult.run @sequence try await _submit.run(id) -> return Saved(id)
+example/confirmation/lib/workflow.dart :: SaveAsResult.run @success Saved from _api.send via CheckedResponse.checked when reply.error == null && reply.data != null && reply.data.accepted
+example/confirmation/lib/workflow.dart :: SaveBloc.save @on _api.send -> emit(Failed(error))
+example/confirmation/lib/workflow.dart :: SaveBloc.save @sequence try await _submit.run(id) -> emit(Saved(id))
+example/confirmation/lib/workflow.dart :: SaveBloc.save @success Saved from _api.send via CheckedResponse.checked when reply.error == null && reply.data != null && reply.data.accepted
 example/delivery.dart :: decode @ensures case shipped() => Shipped(orderId, tracking)
 example/delivery.dart :: timeline @sequence events = batch.map(decode).toList() -> recent = updates(events) -> return Timeline([...recent, ...older])
 example/delivery.dart :: updates @ensures case Shipped() => Update(orderId, tracking)

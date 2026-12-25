@@ -11,6 +11,7 @@ final class ContractReport {
     Iterable<CallProof> callProofs = const [],
     Iterable<SequenceProof> sequenceProofs = const [],
     Iterable<FailureProof> failureProofs = const [],
+    Iterable<SuccessProof> successProofs = const [],
   }) : issues = List.unmodifiableOf(issues),
        contracts = List.unmodifiableOf(contracts),
        sortProofs = List.unmodifiableOf(sortProofs),
@@ -18,7 +19,11 @@ final class ContractReport {
        listProofs = List.unmodifiableOf(listProofs),
        callProofs = List.unmodifiableOf(callProofs),
        sequenceProofs = List.unmodifiableOf(sequenceProofs),
-       failureProofs = List.unmodifiableOf(failureProofs);
+       failureProofs = List.unmodifiableOf(failureProofs),
+       successProofs = List.unmodifiableOf(successProofs);
+
+  /// Necessary conditions established before emitting or returning success.
+  final List<SuccessProof> successProofs;
 
   /// Conditional traces for failures at named awaits.
   final List<FailureProof> failureProofs;
@@ -50,6 +55,87 @@ final class ContractReport {
 
   /// True if every clause passed. Check [clauses] to detect an empty input.
   bool get passed => issues.isEmpty;
+}
+
+/// A checked implication from publication of a variant to a reply condition.
+final class SuccessProof {
+  /// Captures the selected operation, guards and explicit dispatch choices.
+  SuccessProof({
+    required this.declaration,
+    required this.source,
+    required this.sourceUri,
+    required this.sourceLine,
+    required this.outcome,
+    required this.outcomeLine,
+    required this.condition,
+    required this.via,
+    required Iterable<SequenceLink> calls,
+    required Iterable<ReplyCheck> checks,
+  }) : calls = List.unmodifiableOf(calls),
+       checks = List.unmodifiableOf(checks);
+
+  /// Procedure with the success contract.
+  final String declaration;
+
+  /// Unique awaited operation selected by the contract.
+  final String source;
+
+  /// File containing the selected call.
+  final String sourceUri;
+
+  /// One-based line number of the call.
+  final int sourceLine;
+
+  /// Publication form and variant, for example `emit Saved` or `return Saved`.
+  final String outcome;
+
+  /// One-based line number of the publication in the root file.
+  final int outcomeLine;
+
+  /// Required predicate over the selected reply.
+  final String condition;
+
+  /// Named extension getter assumed to handle reads, if specified.
+  final String? via;
+
+  /// Checked calls leading to the selected operation.
+  final List<SequenceLink> calls;
+
+  /// Conditions imposed by the implementation on the way to success.
+  final List<ReplyCheck> checks;
+
+  /// Machine-readable proof for the CLI and builder.
+  Map<String, Object> toJson() => {
+    'declaration': declaration,
+    'source': source,
+    'sourceUri': sourceUri,
+    'sourceLine': sourceLine,
+    'outcome': outcome,
+    'outcomeLine': outcomeLine,
+    'condition': condition,
+    'via': ?via,
+    'calls': calls.map((c) => c.toJson()).toList(),
+    'checks': checks.map((c) => c.toJson()).toList(),
+  };
+}
+
+/// One guard or non-null assertion traversed on a success path.
+final class const ReplyCheck({
+  /// Library containing this check.
+  required final String uri,
+
+  /// One-based source line.
+  required final int line,
+
+  /// Condition required to continue past this check.
+  required final String condition,
+}) {
+  /// Encodes the guard location and condition for replay.
+  Map<String, Object> toJson() => {
+    'uri': uri,
+    'line': line,
+    'condition': condition,
+  };
 }
 
 /// What happens if a particular awaited operation fails.
@@ -384,6 +470,11 @@ final class const ContractIssue({
 
   /// A concrete witness when the verifier can reconstruct one.
   final Counterexample? counterexample,
+
+  /// A symbolic reply that violates a success condition. Each key is a
+  /// reply path. Values are decimal integers, true, false, null or present
+  /// encoded as strings. This is a partial model, not an actual wire payload.
+  final Map<String, String>? reply,
 }) {
   /// Converts the issue to a JSON-compatible map.
   Map<String, Object> toJson() => {
@@ -393,6 +484,7 @@ final class const ContractIssue({
     'code': code,
     'message': message,
     'counterexample': ?counterexample?.toJson(),
+    'reply': ?reply,
   };
 
   @override

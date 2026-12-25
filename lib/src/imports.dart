@@ -9,7 +9,8 @@ import 'clause.dart';
 
 bool needsModels(String source) =>
     contractMarker.hasMatch(source) &&
-    RegExp(r'\b(ensures|sequence|invariant|decreases)\b').hasMatch(source);
+    RegExp(r'\b(ensures|sequence|success|invariant|decreases)\b')
+        .hasMatch(source);
 
 Iterable<ImportDirective> directImports(CompilationUnit unit) =>
     unit.directives.whereType<ImportDirective>().where(
@@ -244,6 +245,7 @@ final class ProofSources {
         unit.declarations.where(
           (d) => switch (d) {
             ClassDeclaration() => d.namePart.typeName.lexeme == id,
+            ExtensionDeclaration() => d.name?.lexeme == id,
             FunctionDeclaration() => d.name.lexeme == id,
             TopLevelVariableDeclaration() => d.variables.variables.any(
               (v) => v.name.lexeme == id,
