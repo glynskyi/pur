@@ -448,7 +448,12 @@ method Seed(r: seq<int>, initial: seq<int>) returns (source: seq<int>)
     assert initial[start..end] == Ids(start,end-start);
     var run := InsertionRun(r,start,source[start..end]);
     Extend(r,0,p,run,RunLength);
-    assert source[end..] == initial[end..];
+    // Restrict the unchanged suffix from start to the end of this run.
+    assert source[end..] == initial[end..] by {
+      assert source[start..] == initial[start..];
+      assert source[end..] == source[start..][end-start..];
+      assert initial[end..] == initial[start..][end-start..];
+    }
     source := source[..start]+run+source[end..];
     assert source[..end] == p+run;
     assert source[end..] == initial[end..];

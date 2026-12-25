@@ -60,6 +60,17 @@ Run the Dart driver when changing the source. It also checks the translation
 and the public entry points. The tagged lines in the proof file show the
 actual instructions derived from Dart.
 
+To check the stability of the `Seed` proof under different solver seeds, run
+
+```sh
+dafny measure-complexity tool/ktx/sort/Sort.dfy --filter-symbol=Seed. --cores 2 --verification-time-limit 60 --resource-limit 8000000 --random-seed 10 --mutations 20
+```
+
+This varies the verification conditions presented to the solver for the
+same source. The slice equalities in `Seed` make the step from the unchanged
+suffix at `start` to the suffix at `end` explicit. The Dart driver's
+`--mutations` option separately checks six changes to the implementation.
+
 ## How the proof fits together
 
 | Part of the proof | Invariant or conclusion |
