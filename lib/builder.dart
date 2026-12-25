@@ -12,6 +12,8 @@ import 'src/imports.dart';
 /// Builds cache-only reports and fails builds with contract issues.
 Builder contractBuilder(BuilderOptions options) {
   final name = options.config['solver'] ?? 'builtin';
+  final modular = options.config['modular'] ?? false;
+  if (modular is! bool) throw ArgumentError('Pur modular must be a Boolean.');
   final ms = options.config['timeout_ms'] ?? 5000;
   if (name is! String || !PurSolver.values.any((s) => s.name == name)) {
     throw ArgumentError('Pur solver must be builtin, z3, cvc5 or auto.');
@@ -22,11 +24,15 @@ Builder contractBuilder(BuilderOptions options) {
   return _ContractBuilder(
     PurSolver.values.byName(name),
     Duration(milliseconds: ms),
+    modular,
   );
 }
 
-final class _ContractBuilder(final PurSolver solver, final Duration timeout)
-    implements Builder {
+final class _ContractBuilder(
+  final PurSolver solver,
+  final Duration timeout,
+  final bool modular,
+) implements Builder {
   @override
   Map<String, List<String>> get buildExtensions => const {
     '.dart': ['.pur.json'],
@@ -53,7 +59,12 @@ final class _ContractBuilder(final PurSolver solver, final Duration timeout)
               : null;
         },
       );
-      report = await session.check(source, path: input.path, imports: imports);
+      report = await session.check(
+        source,
+        path: input.path,
+        imports: imports,
+        modular: modular,
+      );
     } finally {
       await session.close();
     }
@@ -71,6 +82,7 @@ final class _ContractBuilder(final PurSolver solver, final Duration timeout)
           'queries': session.queries,
           if (report.sortProofs.isNotEmpty) 'sortProofs': report.sortProofs,
           if (report.loopProofs.isNotEmpty) 'loopProofs': report.loopProofs,
+          if (report.callProofs.isNotEmpty) 'callProofs': report.callProofs,
           if (report.listProofs.isNotEmpty) 'listProofs': report.listProofs,
         }),
       );

@@ -73,7 +73,7 @@ extension _Expressions on _Verifier {
               !e.isCascaded:
         if (e.argumentList.arguments case [Expression element]) {
           final item = read(element);
-          if (item is _Item) return memory.origin(item);
+          if (item is _Item) return originalIndex(item);
         }
         error('Use originalIndex(xs[i]) to identify an input occurrence.');
       case ParenthesizedExpression(:final expression):
@@ -94,6 +94,29 @@ extension _Expressions on _Verifier {
           default:
             error('Keep updates in separate statements.');
         }
+      case ConditionalExpression(
+        :final condition,
+        :final thenExpression,
+        :final elseExpression,
+      ):
+        final test = boolean(read(condition), at);
+        final a = scalar(eval(thenExpression, s.assume(test), spec));
+        final b = scalar(eval(elseExpression, s.assume(test.not), spec));
+        if (a is Fact && b is Fact) {
+          return test.implies(a).and(test.not.implies(b));
+        }
+        if (a is Linear && b is Linear && !quantifying) {
+          // A fresh output is just a definition, never a path assumption.
+          // An integer choice under forall would need a function of its binder.
+          final x = fresh();
+          memory.choices.add(
+            test.implies(equal(x, a)).and(test.not.implies(equal(x, b))),
+          );
+          return x;
+        }
+        error(
+          'Use Boolean alternatives or integer alternatives outside forall.',
+        );
       case BinaryExpression(:final leftOperand, :final rightOperand):
         final a = read(leftOperand), op = e.operator.lexeme;
         if (op == '&&' || op == '||') {

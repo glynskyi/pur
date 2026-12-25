@@ -72,20 +72,27 @@ final class PurVerifier {
   /// Checks one file with this session. Throws [SmtException] if an
   /// external solver fails. An unknown decision yields an inconclusive issue.
   /// Supply directly imported model sources by import URI in [imports].
+  /// Enable [modular] to require contract summaries for scalar calls too.
   Future<ContractReport> check(
     String source, {
     String path = 'input.dart',
     Map<String, String> imports = const {},
+    bool modular = false,
   }) async {
     if (_closed) throw StateError('Verifier is closed.');
     if (_active) throw StateError('Await the previous check first.');
     final process = _process;
     if (process == null) {
-      return checkContracts(source, path: path, imports: imports);
+      return checkContracts(
+        source,
+        path: path,
+        imports: imports,
+        modular: modular,
+      );
     }
     _active = true;
     try {
-      final input = prepareChecks(source, path, imports);
+      final input = prepareChecks(source, path, imports, modular);
       for (final verify in input.proofs) {
         final decisions = ExternalDecisions(process);
         await decisions.run(verify);

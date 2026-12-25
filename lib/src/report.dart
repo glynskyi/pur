@@ -8,11 +8,16 @@ final class ContractReport {
     Iterable<SortProof> sortProofs = const [],
     Iterable<LoopProof> loopProofs = const [],
     Iterable<ListStateProof> listProofs = const [],
+    Iterable<CallProof> callProofs = const [],
   }) : issues = List.unmodifiableOf(issues),
        contracts = List.unmodifiableOf(contracts),
        sortProofs = List.unmodifiableOf(sortProofs),
        loopProofs = List.unmodifiableOf(loopProofs),
-       listProofs = List.unmodifiableOf(listProofs);
+       listProofs = List.unmodifiableOf(listProofs),
+       callProofs = List.unmodifiableOf(callProofs);
+
+  /// Direct calls justified by a checked contract in a loop or list proof.
+  final List<CallProof> callProofs;
 
   /// List state contracts checked against a function-entry snapshot.
   final List<ListStateProof> listProofs;
@@ -37,6 +42,37 @@ final class ContractReport {
   bool get passed => issues.isEmpty;
 }
 
+/// One source call checked on every path reaching it in a completed proof.
+final class const CallProof({
+  /// Qualified name of the declaration containing the call.
+  required final String caller,
+
+  /// Qualified name of the independently verified function.
+  required final String callee,
+
+  /// One-based line number of the invocation.
+  required final int line,
+
+  /// One-based column number of the invocation.
+  required final int column,
+
+  /// Number of preconditions established by the caller.
+  required final int requires,
+
+  /// Number of postconditions supplied by the callee.
+  required final int ensures,
+}) {
+  /// Machine-readable evidence for the CLI and builder.
+  Map<String, Object> toJson() => {
+    'caller': caller,
+    'callee': callee,
+    'line': line,
+    'column': column,
+    'requires': requires,
+    'ensures': ensures,
+  };
+}
+
 /// A checked in-place list contract for a single list parameter.
 final class ListStateProof {
   /// Only completed proofs are recorded.
@@ -56,7 +92,7 @@ final class ListStateProof {
   /// Whether an explicit postcondition guarantees occurrence preservation.
   final bool permutation;
 
-  /// Distinct list operations checked in the function body.
+  /// Distinct list operations checked here and in verified helpers.
   final List<String> operations;
 
   /// Whether the program uses length-changing core list operations.

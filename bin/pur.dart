@@ -15,6 +15,7 @@ import 'package:yaml/yaml.dart';
 const _usage = '''
 Usage: dart run pur [options] [files or directories...]
 Scans lib/ by default. Directories are searched recursively.
+  --modular          Use verified summaries for scalar calls too
   --solver=NAME      builtin (default), z3, cvc5 or auto
   --timeout-ms=N     Deadline per external query (default 5000)
   --generate-regressions  Write replayable tests under test/pur_regressions/
@@ -73,6 +74,7 @@ Future<void> main(List<String> args) async {
     if (const {
       '--json',
       '--require-contracts',
+      '--modular',
       '--generate-regressions',
       '--list',
       '--write-lock',
@@ -104,6 +106,7 @@ Future<void> main(List<String> args) async {
     final contracts = <String>[];
     final sorts = <Map<String, Object>>[];
     final loops = <Map<String, Object>>[];
+    final calls = <Map<String, Object>>[];
     final lists = <Map<String, Object>>[];
     verifier = await PurVerifier.start(
       solver: solver ?? PurSolver.builtin,
@@ -114,12 +117,14 @@ Future<void> main(List<String> args) async {
       final report = await verifier.check(
         source,
         path: p.relative(path),
+        modular: args.contains('--modular'),
         imports: await _models(path, source),
       );
       clauses += report.clauses;
       final file = p.relative(path).split(p.separator).join('/');
       contracts.addAll(report.contracts.map((c) => '$file :: $c'));
       issues.addAll(report.issues);
+      calls.addAll(report.callProofs.map((s) => {'path': file, ...s.toJson()}));
       lists.addAll(report.listProofs.map((s) => {'path': file, ...s.toJson()}));
       loops.addAll(report.loopProofs.map((s) => {'path': file, ...s.toJson()}));
       sorts.addAll(report.sortProofs.map((s) => {'path': file, ...s.toJson()}));
@@ -147,6 +152,7 @@ Future<void> main(List<String> args) async {
           if (args.contains('--list')) 'contracts': contracts,
           if (sorts.isNotEmpty) 'sortProofs': sorts,
           if (loops.isNotEmpty) 'loopProofs': loops,
+          if (calls.isNotEmpty) 'callProofs': calls,
           if (lists.isNotEmpty) 'listProofs': lists,
           if (writer != null) ...{
             'regressions': writer.paths.toList(),

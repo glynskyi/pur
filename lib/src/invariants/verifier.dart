@@ -1,6 +1,7 @@
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/token.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
+import 'package:analyzer/source/line_info.dart';
 
 import '../clause.dart';
 import '../collections.dart' show loopElementType, loopFields;
@@ -9,6 +10,7 @@ import '../linear.dart';
 import '../report.dart';
 import 'logic.dart';
 
+part 'calls.dart';
 part 'expressions.dart';
 part 'loops.dart';
 part 'lists.dart';
@@ -76,55 +78,6 @@ final class _State(
   _State go(_Jump kind) => _State(env, facts, kind);
 }
 
-({List<LoopProof> loops, ListStateProof? list}) verifyLoops(
-  AnnotatedNode node,
-  String name,
-  FormalParameterList? signature,
-  FunctionBody body,
-  List<Clause> header,
-  LoopRules rules,
-  Map<String, String> imports,
-  Decisions backend,
-  bool listState,
-) {
-  final result = switch (node) {
-    MethodDeclaration(:final returnType) ||
-    FunctionDeclaration(:final returnType) => returnType?.toSource(),
-    _ => null,
-  };
-  if (signature == null ||
-      body is! BlockFunctionBody ||
-      body.isAsynchronous ||
-      body.isGenerator ||
-      !const {'int', 'bool', 'void'}.contains(result)) {
-    unsupported(
-      body.offset,
-      '$name: put loop rules in a synchronous int, bool or void function.',
-    );
-  }
-  final proof = _Verifier(
-    node,
-    name,
-    result!,
-    rules,
-    imports,
-    backend,
-    listState,
-  );
-  final loops = proof.verify(signature, body.block, header);
-  return (
-    loops: loops,
-    list: listState
-        ? ListStateProof(
-            declaration: name,
-            input: proof.subject,
-            permutation: proof.preserve,
-            operations: proof.operations,
-          )
-        : null,
-  );
-}
-
 final class _Verifier(
   final AnnotatedNode node,
   final String name,
@@ -133,12 +86,15 @@ final class _Verifier(
   final Map<String, String> imports,
   final Decisions backend,
   final bool listState,
-) {
+  final LoopProgram program, [
+  final _Verifier? caller,
+]) {
   late final String subject;
   final operations = <String>{};
   bool preserve = false;
   String? binder;
-  late final memory = _Memory(fresh);
+  final calls = <int, CallProof>{};
+  late final _Memory memory = caller?.memory ?? _Memory(fresh);
   late final fieldType = loopFields(node, imports);
   bool quantifying = false;
   final posts = <Clause>[];
@@ -146,7 +102,7 @@ final class _Verifier(
   final reports = <int, LoopProof>{};
   late final Map<String, Object> inputs;
   var symbols = 0, budget = 15000;
-  Linear fresh() => Linear.variable('#${symbols++}');
+  Linear fresh() => caller?.fresh() ?? Linear.variable('#${symbols++}');
 
   Never fail(int at, String code, String message) =>
       throw Problem(at, code, '$name: $message');
@@ -190,7 +146,7 @@ final class _Verifier(
 
   List<LoopProof> verify(
     FormalParameterList signature,
-    Block block,
+    FunctionBody body,
     List<Clause> header,
   ) {
     var s = _State({}, []);
@@ -248,6 +204,16 @@ final class _Verifier(
           );
       }
     }
+    if (body is ExpressionFunctionBody) {
+      if (result == 'void') {
+        finish(_update(body.expression, s), null, body.expression.offset);
+        return const [];
+      }
+      final (exit, value) = evaluate(body.expression, s);
+      finish(exit, value, body.expression.offset);
+      return const [];
+    }
+    final block = (body as BlockFunctionBody).block;
     final exits = exec(block, s);
     for (final exit in exits) {
       if (exit.jump != _Jump.normal) {

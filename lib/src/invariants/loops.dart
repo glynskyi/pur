@@ -2,13 +2,23 @@ part of 'verifier.dart';
 
 // Over-approximate all supported scalar and list writes, including nested
 // loops and updaters. The interpreter rejects unsupported side effects.
-final class _Writes extends RecursiveAstVisitor<void> {
+final class _Writes(final String? subject) extends RecursiveAstVisitor<void> {
   final names = <String>{};
   bool indexed = false, resizes = false;
 
   @override
   void visitMethodInvocation(MethodInvocation node) {
-    if (const {'insert', 'removeAt'}.contains(node.methodName.name)) {
+    // A helper given the list can change both cells and length. Our call
+    // rule only accepts an unaliased parameter as a list argument.
+    final receivesList =
+        node.realTarget == null &&
+        node.argumentList.arguments.any(
+          (a) =>
+              a.argumentExpression is SimpleIdentifier &&
+              a.argumentExpression.toSource() == subject,
+        );
+    if (receivesList ||
+        const {'insert', 'removeAt'}.contains(node.methodName.name)) {
       resizes = true;
     }
     super.visitMethodInvocation(node);
@@ -62,7 +72,12 @@ extension _Loops on _Verifier {
         :final thenStatement,
         :final elseStatement,
       ):
-        final test = boolean(eval(expression, s), expression.offset);
+        final (next, value) = evaluate(expression, s);
+        s = next;
+        final test = boolean(
+          value ?? reject(expression, 'Expected a condition.'),
+          expression.offset,
+        );
         final otherwise = s.assume(test.not);
         return [
           ...exec(thenStatement, s.assume(test)),
@@ -72,7 +87,10 @@ extension _Loops on _Verifier {
             ...exec(elseStatement, otherwise),
         ];
       case ReturnStatement(:final expression):
-        finish(s, expression == null ? null : eval(expression, s), stmt.offset);
+        final (next, value) = expression == null
+            ? (s, null)
+            : evaluate(expression, s);
+        finish(next, value, stmt.offset);
         return [];
       case BreakStatement(label: null):
         return [s.go(_Jump.stop)];
@@ -120,7 +138,9 @@ extension _Loops on _Verifier {
       if (listState && isCall(expr, 'removeAt')) {
         (s, value) = remove(expr as MethodInvocation, s);
       } else {
-        value = eval(expr, s);
+        final (next, result) = evaluate(expr, s);
+        s = next;
+        value = result ?? reject(expr, 'A void call has no value.');
       }
       if (listState && value is _ListInput) {
         reject(v, 'Use the list parameter directly. Aliases are unsupported.');
@@ -139,6 +159,9 @@ extension _Loops on _Verifier {
   }
 
   _State _update(Expression expr, _State s) {
+    if (expr is MethodInvocation && expr.realTarget == null) {
+      return invoke(expr, s).$1;
+    }
     if (listState && expr is MethodInvocation) {
       if (isCall(expr, 'insert')) return insert(expr, s);
       if (isCall(expr, 'removeAt')) return remove(expr, s).$1;
@@ -148,13 +171,19 @@ extension _Loops on _Verifier {
         expr.leftHandSide is IndexExpression) {
       return store(expr.leftHandSide as IndexExpression, expr, s);
     }
+    Object rhsValue(Expression e) {
+      final (next, value) = evaluate(e, s);
+      s = next;
+      return value ?? reject(e, 'A void call has no value.');
+    }
+
     final (target, op, raw) = switch (expr) {
       AssignmentExpression(
         :final leftHandSide,
         :final operator,
         :final rightHandSide,
       ) =>
-        (leftHandSide, operator.lexeme, eval(rightHandSide, s)),
+        (leftHandSide, operator.lexeme, rhsValue(rightHandSide)),
       PrefixExpression(:final operand, :final operator) ||
       PostfixExpression(
         :final operand,
@@ -229,7 +258,7 @@ extension _Loops on _Verifier {
     // Generalize exactly the locals potentially modified on a back edge.
     // Old path constraints still describe the entry values, never the fresh
     // ones. No bound on the number of iterations is used.
-    final writes = _Writes();
+    final writes = _Writes(listState ? subject : null);
     body.accept(writes);
     for (final e in updates) {
       e.accept(writes);

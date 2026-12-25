@@ -22,12 +22,15 @@ import 'transformer.dart';
 /// checking. [path] is used for diagnostics and need not exist on disk.
 /// For collection and mapper rules, [imports] maps direct import URIs to
 /// source text. No files are read by this API.
+/// Use [modular] to check direct scalar calls using only the verified
+/// postconditions. Loop and list state proofs always use this rule.
 ContractReport checkContracts(
   String source, {
   String path = 'input.dart',
   Map<String, String> imports = const {},
+  bool modular = false,
 }) {
-  final input = prepareChecks(source, path, imports);
+  final input = prepareChecks(source, path, imports, modular);
   for (final verify in input.proofs) {
     verify(const BuiltinDecisions());
   }
@@ -45,6 +48,7 @@ PreparedChecks prepareChecks(
   String source,
   String path,
   Map<String, String> imports,
+  bool modular,
 ) {
   final proofs = <Verification>[];
   PreparedChecks empty() => PreparedChecks(proofs, () => ContractReport(0, []));
@@ -88,6 +92,7 @@ PreparedChecks prepareChecks(
   final sorts = <SortProof>[];
   final loops = <LoopProof>[];
   final lists = <ListStateProof>[];
+  final calls = <CallProof>[];
   if (count == 0) return empty();
   if (parsed.errors.isNotEmpty) {
     for (final error in parsed.errors) {
@@ -104,6 +109,8 @@ PreparedChecks prepareChecks(
         sorts,
         loops,
         lists,
+        calls,
+        LoopProgram(imports, parsed.lineInfo, modular),
       ),
     );
     for (final clause in clauses.values) {
@@ -132,6 +139,7 @@ PreparedChecks prepareChecks(
       sortProofs: sorts,
       loopProofs: loops,
       listProofs: lists,
+      callProofs: calls,
     );
   });
 }
@@ -160,6 +168,8 @@ final class _Checker(
   final List<SortProof> sorts,
   final List<LoopProof> loops,
   final List<ListStateProof> lists,
+  final List<CallProof> calls,
+  final LoopProgram program,
 ) extends RecursiveAstVisitor<void> {
   Iterable<Clause> _rules(AnnotatedNode node, String name) sync* {
     final tokens = node.documentationComment?.tokens ?? <Token>[];
@@ -251,9 +261,31 @@ final class _Checker(
   ) {
     final rules = readLoopRules(body, pending);
     final header = _rules(node, name).toList();
-    final listState = usesListState(header, rules);
-    if (rules.isNotEmpty || listState) {
-      final qualified = '${declarationScope(node)}$name';
+    if (header.isEmpty && rules.isEmpty) return;
+    final qualified = '${declarationScope(node)}$name';
+    final routine = program.register(
+      node,
+      name,
+      qualified,
+      parameters,
+      body,
+      header,
+      rules,
+    );
+    void checkState(Decisions decisions) {
+      try {
+        final evidence = program.verify(routine, decisions);
+        loops.addAll(evidence.loops);
+        if (evidence.list case final proof?) lists.add(proof);
+        calls.addAll(evidence.calls);
+      } on Problem catch (error) {
+        report(error);
+      } on Inconclusive catch (error) {
+        report(Problem(body.offset, 'inconclusive', '$name: ${error.reason}'));
+      }
+    }
+
+    if (routine.stateProof) {
       for (final (index, clauses) in rules.values.indexed) {
         for (final clause in clauses) {
           contracts.add(
@@ -262,29 +294,7 @@ final class _Checker(
           );
         }
       }
-      proofs.add((decisions) {
-        try {
-          final evidence = verifyLoops(
-            node,
-            qualified,
-            parameters,
-            body,
-            header,
-            rules,
-            imports,
-            decisions,
-            listState,
-          );
-          loops.addAll(evidence.loops);
-          if (evidence.list case final proof?) lists.add(proof);
-        } on Problem catch (error) {
-          report(error);
-        } on Inconclusive catch (error) {
-          report(
-            Problem(body.offset, 'inconclusive', '$name: ${error.reason}'),
-          );
-        }
-      });
+      proofs.add(checkState);
       return;
     }
     final values = <Clause>[];
@@ -396,7 +406,9 @@ final class _Checker(
     }
     proofs.add((decisions) {
       try {
-        if (returnsList(node)) {
+        if (program.usesSummaries(routine)) {
+          checkState(decisions);
+        } else if (returnsList(node)) {
           ListProof(
             node,
             name,

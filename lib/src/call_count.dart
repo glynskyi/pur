@@ -38,7 +38,7 @@ bool _finalField(AstNode? owner, String name) {
   );
 }
 
-extension CallProof on Proof {
+extension CallCountProof on Proof {
   void checkCalls(
     FormalParameterList? parameters,
     FunctionBody body,

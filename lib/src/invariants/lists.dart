@@ -26,6 +26,7 @@ final class _All(
   final Linear hi,
   final Linear witness,
   final Fact predicate,
+  final bool summary,
 ) {
   Fact contains(Linear index) => le(lo, index).and(lt(index, hi));
 }
@@ -104,6 +105,7 @@ extension _Lists on _Verifier {
           end,
           k,
           body,
+          caller != null,
         );
         return claim;
       }
@@ -119,7 +121,9 @@ extension _Lists on _Verifier {
 /// Quantifiers are instantiated afresh for each obligation, without sampling
 /// inputs or making any assumption about the number of loop iterations.
 final class _Memory(final Linear Function() fresh) {
+  final choices = <Fact>[];
   final edits = <String, _Edit>{};
+  final permutations = <String, _ListInput>{};
   final cells = <String, _Cell>{};
   final quantifiers = <String, _All>{};
   final _byIndex = <(String, String), Linear>{};
@@ -168,10 +172,21 @@ final class _Memory(final Linear Function() fresh) {
     for (final f in facts) {
       f.collect(names, seen);
     }
+    // A read transported through a permutation may itself be indexed by
+    // an origin cell. Its defining equations and congruence matter too.
+    final pending = names.toList();
+    while (pending.isNotEmpty) {
+      final cell = cells[pending.removeLast()];
+      if (cell == null) continue;
+      for (final id in cell.index.terms.keys) {
+        if (names.add(id)) pending.add(id);
+      }
+    }
     return names;
   }
 
   List<Fact> expand(List<Fact> facts) {
+    if (choices.isNotEmpty) facts = [...facts, ...choices];
     if (facts.contains(no) || (cells.isEmpty && quantifiers.isEmpty)) {
       return facts;
     }
@@ -207,23 +222,32 @@ final class _Memory(final Linear Function() fresh) {
         add(q.lo);
       }
     }
-    if (relevant.length * indices.length > 512) {
-      throw const Inconclusive('Too many range instances in a loop proof.');
-    }
-    // Only implications entailed by the quantified formula are introduced.
-    // Missing an instance can prevent a proof, never justify a false one.
-    for (final q in relevant) {
-      for (final at in indices.values) {
+    // Visit postconditions from the last call backwards. Reading output
+    // slot k can demand a different input slot (e.g. k + 1 after a pop).
+    // Only implications entailed by a universal are ever introduced.
+    var instances = 0;
+    for (final q in relevant.reversed) {
+      final requested = indices.values.toList();
+      instances += requested.length;
+      if (instances > 512) {
+        throw const Inconclusive('Too many range instances in a loop proof.');
+      }
+      for (final at in requested) {
         final inside = q.contains(at);
         if (inside == no) continue;
         final instance = q.predicate.substitute(
           (x) => _replace(x, q.witness.terms.keys.single, at),
         );
         extra.add(q.claim.implies(inside.implies(instance)));
+        if (q.summary) {
+          for (final id in _names([instance])) {
+            if (cells[id] case final cell?) add(cell.index);
+          }
+        }
       }
     }
     final result = [...facts, ...extra];
-    if (edits.isNotEmpty) expandEdits(result);
+    if (edits.isNotEmpty || permutations.isNotEmpty) expandEdits(result);
     final columns = <String, List<_Cell>>{};
     for (final id in _names(result)) {
       final cell = cells[id];

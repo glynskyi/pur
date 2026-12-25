@@ -234,6 +234,10 @@ extension _ReadOverWrite on _Memory {
   Linear origin(_Item x) => x.list.revision == null
       ? x.index
       : _read('${x.list.column}.#origin', '#origin', x.index);
+  Linear relative(_Item x, _ListInput before) => before.revision == null
+      ? origin(x)
+      : _read('${x.list.column}.#relative', '#relative', x.index);
+
   Linear weight(_Item x) =>
       _read('${x.list.column}.#weight', '#weight', x.index);
 
@@ -259,14 +263,31 @@ extension _ReadOverWrite on _Memory {
       }
       final cell = cells[id];
       if (cell == null) continue;
+      pending.addAll(cell.index.terms.keys.where((id) => !seen.contains(id)));
       final column = cell.column.split('.').first;
-      final edit = edits[column];
-      if (edit == null) continue;
       final suffix = cell.column.substring(column.length);
-      final i = cell.index, at = edit.index;
+      final i = cell.index;
       Linear read(_ListInput list, Linear ix) => cell.type == '#origin'
           ? origin(_Item(list, ix))
           : _read('${list.column}$suffix', cell.type, ix);
+      if (permutations[column] case final before?) {
+        // For each selected output cell the callee's local index points
+        // into its input. Transport values, fields, weights and the caller's
+        // own original index along that map, only for in-range reads.
+        final local = before.revision == null
+            ? _read('$column.#origin', '#origin', i)
+            : _read('$column.#relative', '#relative', i);
+        final valid = le(zero, i).and(lt(i, before.length));
+        if (cell.value == local) {
+          add(valid.implies(le(zero, local).and(lt(local, before.length))));
+        } else {
+          add(valid.implies(equal(cell.value, read(before, local))));
+        }
+        continue;
+      }
+      final edit = edits[column];
+      if (edit == null) continue;
+      final at = edit.index;
       Fact previous(Linear ix) => equal(cell.value, read(edit.previous, ix));
       Fact stored() {
         if (cell.type == '#weight') return equal(cell.value, edit.weight!);
