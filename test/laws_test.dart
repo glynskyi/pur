@@ -58,6 +58,35 @@ void main() {
       'unsupported',
     );
   });
+  test('Dartdoc code spans preserve brackets and lock identity', () {
+    final markdown = collect
+        .replaceFirst('@law result', '@law `result')
+        .replaceFirst('convert(x)]', 'convert(x)]`');
+    expect(checkContracts(markdown).issues, isEmpty);
+    expect(
+      checkContracts(markdown).contracts,
+      checkContracts(collect).contracts,
+    );
+    final wrapped = entries
+        .replaceFirst('@law result', '@law `result')
+        .replaceFirst('key: value}', 'key: value}`');
+    expect(checkContracts(wrapped).issues, isEmpty);
+    expect(
+      checkContracts(wrapped.replaceFirst('key: value}', 'value: key}'))
+          .issues
+          .single
+          .code,
+      'law_unproved',
+    );
+    expect(
+      checkContracts(collect.replaceFirst('@law result', '@law `result'))
+          .issues
+          .single
+          .code,
+      'invalid_contract',
+    );
+  });
+
   test('a different domain, cardinality, alias or callback fails', () {
     const source = '''
 /// @law result == [for (final e in a) f(e)]

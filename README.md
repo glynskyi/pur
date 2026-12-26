@@ -14,7 +14,7 @@ collection and effect of each iteration with the implementation. A project
 can also connect its own proof rules to the same comments and contract lock.
 
 ```dart
-/// @law result == {for (final (id, name) in users) id: name}
+/// @law `result == {for (final (id, name) in users) id: name}`
 Map<int, String> byId(List<(int, String)> users) => {
   for (final (index, label) in users) index: label,
 };

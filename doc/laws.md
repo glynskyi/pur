@@ -6,7 +6,7 @@ the expected output separately in a documentation comment.
 
 ```dart
 extension ParseRows on Iterable<String> {
-  /// @law result == [for (final row in this) ?parse(row)]
+  /// @law `result == [for (final row in this) ?parse(row)]`
   List<int> parsed(int? Function(String) parse) {
     final ids = <int>[];
     for (final line in this) {
@@ -29,6 +29,8 @@ the different equations. No runtime input or external solver is needed.
 Use one `/// @law` per declaration. For a list or map, write
 `result ==` followed by a comprehension with one `for`. You can wrap
 after an opening bracket, a comma or `&&` and continue with `///`.
+Backticks around the expression are optional. They keep Dartdoc from
+turning square brackets into links and leave the contract lock unchanged.
 See [both examples](../example/laws.dart).
 
 The [collection translator](../lib/translation.dart) binds each side in

@@ -130,6 +130,20 @@ Iterable<Clause> headerClauses(
         i++;
       }
     }
+    // Dartdoc interprets bracketed comprehensions as documentation links.
+    // Accept a single code span around a complete law, including wrapped
+    // lines. Leave unmatched delimiters for the expression parser to reject.
+    final text = clause.text;
+    if (clause.kind == 'law' &&
+        text.length >= 2 &&
+        text.startsWith('`') &&
+        text.endsWith('`')) {
+      clause = Clause(
+        clause.offset,
+        clause.kind,
+        text.substring(1, text.length - 1).trim(),
+      );
+    }
     yield clause;
   }
 }
