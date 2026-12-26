@@ -22,7 +22,7 @@ Never unsupported(int offset, String message) =>
     throw Problem(offset, 'unsupported', message);
 
 final contractMarker = RegExp(
-  r'//[/]?[ \t]*@(contract|requires?|ensures?|sequence|success|on|transformer|unique|increasing|invariants?|decreases?|awaits?|emits?)\b',
+  r'//[/]?[ \t]*@(law|contract|requires?|ensures?|sequence|success|on|transformer|unique|increasing|invariants?|decreases?|awaits?|emits?)\b',
 );
 final _old = RegExp(r'^(\S+)\s*(.*)$');
 
@@ -100,6 +100,7 @@ Iterable<Clause> headerClauses(
     if (current == null) continue;
     var clause = current;
     if (clause.kind == 'sequence' ||
+        clause.kind == 'law' ||
         clause.kind == 'success' ||
         (clause.kind == 'ensures' &&
             (clause.text.contains('.where(') ||
@@ -117,6 +118,7 @@ Iterable<Clause> headerClauses(
             (!(clause.kind == 'sequence' && line.startsWith('->')) &&
                 !(clause.kind == 'success' &&
                     (line.startsWith('via ') || line.startsWith('when '))) &&
+                !(clause.kind == 'law' && clause.text.endsWith('{')) &&
                 !clause.text.endsWith('&&') &&
                 !clause.text.endsWith('=>') &&
                 !clause.text.endsWith('(') &&

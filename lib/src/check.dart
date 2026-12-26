@@ -9,6 +9,7 @@ import 'emissions.dart';
 import 'errors.dart';
 import 'imports.dart';
 import 'invariants/verifier.dart';
+import 'laws.dart';
 import 'linear.dart';
 import 'proof.dart';
 import 'report.dart';
@@ -31,8 +32,9 @@ ContractReport checkContracts(
   String path = 'input.dart',
   Map<String, String> imports = const {},
   bool modular = false,
+  LawProver? proveLaw,
 }) {
-  final input = prepareChecks(source, path, imports, modular);
+  final input = prepareChecks(source, path, imports, modular, proveLaw);
   for (final verify in input.proofs) {
     verify(const BuiltinDecisions());
   }
@@ -51,6 +53,7 @@ PreparedChecks prepareChecks(
   String path,
   Map<String, String> imports,
   bool modular,
+  LawProver? proveLaw,
 ) {
   final proofs = <Verification>[];
   PreparedChecks empty() => PreparedChecks(proofs, () => ContractReport(0, []));
@@ -96,6 +99,8 @@ PreparedChecks prepareChecks(
       _Checker(
         clauses,
         contracts,
+        (node, clause, name, body, rules) =>
+            checkLaw(node, clause, name, body, path, source, proveLaw, rules),
         report,
         proofs,
         imports,
@@ -146,6 +151,8 @@ PreparedChecks prepareChecks(
 final class _Checker(
   final Map<int, Clause> pending,
   final List<String> contracts,
+  final bool Function(AnnotatedNode, Clause, String, FunctionBody?, LoopRules)
+  law,
   final void Function(Problem) report,
   final List<Verification> proofs,
   final Map<String, String> imports,
@@ -193,6 +200,53 @@ final class _Checker(
     super.visitClassDeclaration(node);
   }
 
+  bool _law(
+    AnnotatedNode node,
+    Clause clause,
+    String name,
+    FunctionBody? body, [
+    LoopRules rules = const {},
+  ]) {
+    try {
+      return law(node, clause, name, body, rules);
+    } on Problem catch (error) {
+      report(error);
+      return false;
+    }
+  }
+
+  void _data(AnnotatedNode node, String name) {
+    for (final clause in _rules(node, name)) {
+      if (clause.kind == 'law') {
+        _law(node, clause, '${declarationScope(node)}$name', null);
+      } else {
+        report(
+          Problem(
+            clause.offset,
+            'invalid_contract',
+            'Only @law is supported here.',
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  void visitConstructorDeclaration(ConstructorDeclaration node) =>
+      _data(node, node.name?.lexeme ?? 'new');
+
+  @override
+  void visitFieldDeclaration(FieldDeclaration node) {
+    final field = node.fields.variables.singleOrNull;
+    if (field != null) _data(node, field.name.lexeme);
+  }
+
+  @override
+  void visitTopLevelVariableDeclaration(TopLevelVariableDeclaration node) {
+    final field = node.variables.variables.singleOrNull;
+    if (field != null) _data(node, field.name.lexeme);
+  }
+
   @override
   void visitFunctionDeclaration(FunctionDeclaration node) {
     if (node.parent is CompilationUnit) {
@@ -216,10 +270,31 @@ final class _Checker(
     FormalParameterList? parameters,
     FunctionBody body,
   ) {
-    final rules = readLoopRules(body, pending);
-    final header = _rules(node, name).toList();
-    if (header.isEmpty && rules.isEmpty) return;
+    var rules = readLoopRules(body, pending);
     final qualified = '${declarationScope(node)}$name';
+    void recordLoops() {
+      for (final (index, clauses) in rules.values.indexed) {
+        for (final clause in clauses) {
+          contracts.add(
+            '$qualified loop[${index + 1}] @${clause.kind} ${clause.text}'
+                .trimRight(),
+          );
+        }
+      }
+    }
+
+    final header = <Clause>[];
+    for (final clause in _rules(node, name)) {
+      if (clause.kind == 'law') {
+        if (_law(node, clause, qualified, body, rules)) {
+          recordLoops();
+          rules = const {};
+        }
+      } else {
+        header.add(clause);
+      }
+    }
+    if (header.isEmpty && rules.isEmpty) return;
     final routine = program.register(
       node,
       qualified,
@@ -242,14 +317,7 @@ final class _Checker(
     }
 
     if (routine.stateProof) {
-      for (final (index, clauses) in rules.values.indexed) {
-        for (final clause in clauses) {
-          contracts.add(
-            '$qualified loop[${index + 1}] @${clause.kind} ${clause.text}'
-                .trimRight(),
-          );
-        }
-      }
+      recordLoops();
       proofs.add(checkState);
       return;
     }

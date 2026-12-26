@@ -8,6 +8,18 @@ The value checker uses symbolic execution to search for an input that breaks a
 rule. Workflow checks follow Dart calls and can prove predicates on their
 replies. Both produce file and line diagnostics that can fail CI.
 
+For list and map transformations, write the expected output next to the
+function. With [`@law`](doc/laws.md), Pur compares the input, initial
+collection and effect of each iteration with the implementation. A project
+can also connect its own proof rules to the same comments and contract lock.
+
+```dart
+/// @law result == {for (final (id, name) in users) id: name}
+Map<int, String> byId(List<(int, String)> users) => {
+  for (final (index, label) in users) index: label,
+};
+```
+
 An API can complete normally with `accepted: false`. Use
 [`@success Saved from api.save when reply.accepted`](doc/success.md)
 to check that the BLoC or Result adapter requires an affirmative reply.

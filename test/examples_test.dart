@@ -12,6 +12,7 @@ import '../example/errors.dart';
 import '../example/events.dart';
 import '../example/intervals.dart';
 import '../example/invariants.dart' as loops;
+import '../example/laws.dart';
 import '../example/main.dart' as invoices;
 import '../example/reductions.dart';
 import '../example/rules.dart';
@@ -26,7 +27,12 @@ void main() {
       expect(report.issues, isEmpty);
       count += report.clauses;
     }
-    expect(count, 145);
+    expect(count, 147);
+  });
+
+  test('collection laws keep successful IDs and the last value per key', () {
+    expect(['7', '?', '2', '7'].parsed(int.tryParse), [7, 2, 7]);
+    expect(byId([(1, 'old'), (1, 'new'), (2, 'two')]), {1: 'new', 2: 'two'});
   });
 
   test('loop examples cover empty inputs, the first match and renames', () {

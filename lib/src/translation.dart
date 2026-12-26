@@ -98,7 +98,17 @@ CollectionEquation translateCollection(
   FunctionBody body, {
   Set<String> pureGetters = const {},
   Set<String> pureCalls = const {},
-}) {
+}) => _forBody(body, pureGetters, pureCalls).body(body);
+
+/// Interpret a specification independently in the function's parameter scope.
+CollectionEquation translateLaw(Expression result, FunctionBody body) =>
+    _forBody(body, const {}, const {}).literal(result);
+
+_Translator _forBody(
+  FunctionBody body,
+  Set<String> pureGetters,
+  Set<String> pureCalls,
+) {
   final parent = body.parent;
   final parameters = switch (parent) {
     MethodDeclaration() => parent.parameters,
@@ -109,7 +119,7 @@ CollectionEquation translateCollection(
       parent is MethodDeclaration &&
       !parent.isStatic &&
       parent.parent?.parent is ExtensionDeclaration;
-  return _Translator(parameters, receiver, pureGetters, pureCalls).body(body);
+  return _Translator(parameters, receiver, pureGetters, pureCalls);
 }
 
 /// Used by the list checker to bind a contract in the original signature.

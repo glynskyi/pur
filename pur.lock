@@ -92,6 +92,8 @@ example/invariants.dart :: transfer @ensures result == units
 example/invariants.dart :: transfer @requires units >= 0
 example/invariants.dart :: transfer loop[1] @decreases remaining
 example/invariants.dart :: transfer loop[1] @invariant remaining >= 0 && moved >= 0 && moved + remaining == units
+example/laws.dart :: ParseRows.parsed @law result == [for (final row in this) ?parse(row)]
+example/laws.dart :: byId @law result == {for (final (id, name) in users) id: name}
 example/list_state.dart :: incrementAll @ensures forall(0, xs.length, (k) => xs[k] == old(xs)[k] + 1)
 example/list_state.dart :: incrementAll @requires forall(0, xs.length, (k) => xs[k] < 9223372036854775807)
 example/list_state.dart :: incrementAll loop[1] @invariant 0 <= i && i <= xs.length

@@ -2,6 +2,7 @@ import 'package:smtlib/smtlib.dart';
 
 import 'check.dart';
 import 'decisions.dart';
+import 'laws.dart';
 import 'report.dart';
 
 /// Arithmetic backend for value contracts.
@@ -78,6 +79,7 @@ final class PurVerifier {
     String path = 'input.dart',
     Map<String, String> imports = const {},
     bool modular = false,
+    LawProver? proveLaw,
   }) async {
     if (_closed) throw StateError('Verifier is closed.');
     if (_active) throw StateError('Await the previous check first.');
@@ -88,11 +90,12 @@ final class PurVerifier {
         path: path,
         imports: imports,
         modular: modular,
+        proveLaw: proveLaw,
       );
     }
     _active = true;
     try {
-      final input = prepareChecks(source, path, imports, modular);
+      final input = prepareChecks(source, path, imports, modular, proveLaw);
       for (final verify in input.proofs) {
         final decisions = ExternalDecisions(process);
         await decisions.run(verify);

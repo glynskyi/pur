@@ -1,3 +1,15 @@
+## 0.20.0
+
+- Write a collection comprehension in [`@law`](doc/laws.md) to check a
+  transformation. Pur derives the expected and implemented equations
+  independently and reports differences in the domain, guard or output.
+- Bind project-specific laws to Dart declarations and loop annotations with
+  `LawBinding` and `LoopLaw`. A trusted project verifier can pass its
+  discharged proofs to `checkContracts`, `PurVerifier.check` or `runPur`.
+  Missing models, stale declarations and unmatched annotations fail the check.
+- Try the [list and map example](example/laws.dart). No solver installation
+  is required for these collection laws.
+
 ## 0.19.0
 
 - Check which replies can lead to success in an async handler or Result
